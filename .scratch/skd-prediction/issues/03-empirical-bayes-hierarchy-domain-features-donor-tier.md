@@ -1,0 +1,13 @@
+# 03: Hierarchical Empirical Bayes Shrinkage, Domain Features & Donor-Tier Uncertainty
+
+**What to build:** Upgrade the baseline estimator to a hierarchical Empirical Bayes model (pure `numpy`/`scipy`) that borrows strength across strata tailored to CPNS domain structure: normalized job family (`pustakawan`, `arsiparis`, `penelaah_kebijakan`, `s1_sosial_admin`, `s1_teknis_stem`, `s1_lainnya`), major-eligibility breadth (`eksklusif_perpus`, `serumpun_terbatas`, `lintas_jurusan_lebar`), and agency effect. Enforce CPNS data hygiene—isolating `tahun_skd != 2024` carry-over scores from attendance/difficulty estimation and preventing censored formations ($M \le 3k$) from distorting competitive score estimates—and assign each 2026 target an explicit `evidence_tier` (`Tier A` direct agency, `Tier B` donor K/L, `Tier C` new agency like BGN) whose prediction intervals widen honestly using estimated inter-agency variance plus cross-year difficulty shift ($\delta_t$).
+
+**Blocked by:** 02: 2026 Exact S-1 Ilmu Perpustakaan Target Bridge & Multi-Scenario Applicant Scaling
+
+**Status:** done (2026-12-13)
+
+- [x] Both historical 2024 S-1 Umum formations and 2026 target formations are consistently tagged with normalized job family and major-eligibility breadth derived from qualification tokens, and an EDA summary report documents empirical score and pass-rate differences across these strata.
+- [x] Beta-Binomial Empirical Bayes estimates $p_{\text{hadir}}$ and $p_{\text{PG}}$ with posterior sampling uncertainty, excluding `tahun_skd != 2024` participants from attendance/2024-difficulty estimates while retaining them for historical rank checks.
+- [x] Conditional PG-passing score distributions $F_j(x \mid \text{lulus PG})$ apply precision-weighted hierarchical shrinkage (small-$N$ formations shrink smoothly toward job-family/agency priors; large-$N$ formations track their own empirical data), with censored formations ($M \le 3k$) handled via pass-rate/individual scores rather than raw cutoff averages.
+- [x] Every 2026 target formation receives an `evidence_tier` (`Tier A`, `Tier B`, or `Tier C`); `Tier B` and `Tier C` targets automatically incorporate inter-agency variance ($\sigma_{\text{inst}}^2$) and cross-year shift ($\delta_t \sim \mathcal{N}(0, \tau^2)$, default $\tau = 15$) so their `P90 - P50` interval width is demonstrably wider than comparable `Tier A` targets.
+- [x] Automated tests verify shrinkage behavior across sample sizes, symmetry of feature classification between 2024 and 2026 data, proper handling of `tahun_skd != 2024` and censored cases, and wider uncertainty intervals for donor/new-agency tiers.

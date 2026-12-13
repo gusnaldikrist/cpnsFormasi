@@ -1,0 +1,30 @@
+# Personal score config template (Tiket 05) — salin ke data/skd/personal_scores.yaml
+# lalu isi dengan skor Anda. Pipeline otomatis memakainya bila file itu ada.
+#
+# Tiga cara memberi skor per subtest (TWK maks 150 / PG 65, TIU maks 175 / PG 80,
+# TKP maks 225 / PG 166). Resolusi per subtest: override > entri > default.
+#
+# 1) SKD sebelumnya (satu entri):
+# skd_history:
+#   - {twk: 85, tiu: 95, tkp: 175}
+#
+# 2) Riwayat tryout CAT (banyak entri; `weight` dan `date` opsional).
+#    Recency weighting aktif bila recency_half_life_days diisi:
+# tryouts:
+#   - {twk: 80, tiu: 90, tkp: 170, date: "2026-11-01"}
+#   - {twk: 88, tiu: 97, tkp: 178, date: "2026-12-01", weight: 1.5}
+# recency_half_life_days: 30
+#
+# 3) Override mean/std eksplisit per subtest (menang atas entri untuk subtest itu):
+# subtest_overrides:
+#   tiu: {mean: 95, std: 12}
+#
+# Std bawaan bila hanya ada satu entri (boleh diubah):
+# default_std: {twk: 12, tiu: 14, tkp: 16}
+#
+# Contoh aktif di bawah memakai satu entri SKD lama + satu tryout; ganti dengan
+# skor Anda sendiri sebelum dipakai.
+skd_history:
+  - {twk: 85, tiu: 95, tkp: 175}
+tryouts:
+  - {twk: 88, tiu: 99, tkp: 181, date: "2026-12-01"}
