@@ -195,3 +195,21 @@ def test_validation_rejects_duplicate_formasi_id(tmp_path: Path) -> None:
     path = write_workbook(tmp_path / "duplicate.xlsx", formation_rows=rows)
     with pytest.raises(ValueError, match="duplicate"):
         read_workbook(path)
+
+
+def test_ingest_records_periode_seleksi_and_rejects_pre_2021(tmp_path: Path) -> None:
+    p2021 = default_participants()
+    for row in p2021:
+        row[8] = 2021
+    path_2021 = write_workbook(tmp_path / "Hasil_SKD_Perpusnas_2021.xlsx", participant_rows=p2021)
+    db_path = tmp_path / "skd.duckdb"
+    con = connect_skd_db(db_path)
+    res = ingest_workbook(con, path_2021)
+    assert res["periode_seleksi"] == 2021
+    assert res["n_peserta_tahun_non2024"] == 0
+    assert con.execute("SELECT periode_seleksi FROM skd_source_file").fetchone()[0] == 2021
+    con.close()
+
+    path_2019 = write_workbook(tmp_path / "Hasil_SKD_Old_2019.xlsx", participant_rows=p2021)
+    with pytest.raises(ValueError, match="pre-2021"):
+        read_workbook(path_2019)

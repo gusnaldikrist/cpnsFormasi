@@ -29,6 +29,7 @@ from .model_eb import (
 from .simulate import simulate_eb_cutoffs
 
 BRIER_THRESHOLDS = (380, 400, 420, 440)
+EX_ANTE_RATIO_THRESHOLD = 8.0
 
 
 def crps_empirical(samples: np.ndarray, observed: float) -> float:
@@ -85,15 +86,19 @@ def observed_cutoffs(per_formation: pd.DataFrame, participants: pd.DataFrame) ->
         kuota = int(record["kuota_formasi"])
         totals = np.sort(np.asarray(pg_totals.get(key, []), dtype=float))[::-1]
         m_pg = int(len(totals))
+        c_obs = float(totals[3 * kuota - 1]) if m_pg > 3 * kuota else np.nan
+        n_in = int(n_input.get(key, 0))
         rows.append(
             {
                 "formation_key": key,
                 "instansi": record["instansi"],
                 "kuota": kuota,
-                "n_input": int(n_input.get(key, 0)),
+                "n_input": n_in,
                 "m_pg_all": m_pg,
-                "c_obs": float(totals[3 * kuota - 1]) if m_pg > 3 * kuota else np.nan,
+                "c_obs": c_obs,
+                "c_obs_uncond": float(c_obs) if m_pg > 3 * kuota else float(PG_FLOOR),
                 "competitive": bool(m_pg > 3 * kuota),
+                "ex_ante_competitive": bool(kuota >= 1 and n_in >= EX_ANTE_RATIO_THRESHOLD * kuota),
             }
         )
     return pd.DataFrame(rows)
@@ -194,7 +199,7 @@ def _predict_heldout(
         cutoff_samples=samples,
     ).iloc[0]
     global_median, ratio_pred = _baseline_predictions(train_per, train_pg_scores, train_obs, obs_row)
-    c_obs = float(obs_row["c_obs"])
+    c_obs = float(obs_row["c_obs_uncond"]) if "c_obs_uncond" in obs_row.index else float(obs_row["c_obs"])
     record: dict[str, Any] = {
         "protocol": protocol,
         "score_family": score_family,
@@ -231,18 +236,24 @@ def run_lofo_backtest(
     *,
     score_family: str = "normal",
     skew_alpha: float = 0.0,
-    tau_year: float = DEFAULT_TAU,
+    tau_year: float = 0.0,
     n_iterations: int = 2000,
     seed: int = 20261213,
     max_formations: int | None = None,
+    eval_filter: str = "competitive",
 ) -> pd.DataFrame:
-    competitive = obs.loc[obs["competitive"]].sort_values("formation_key")
+    if eval_filter == "ex_ante":
+        selected = obs.loc[obs["ex_ante_competitive"]].sort_values("formation_key")
+    elif eval_filter == "all":
+        selected = obs.sort_values("formation_key")
+    else:
+        selected = obs.loc[obs["competitive"]].sort_values("formation_key")
     if max_formations is not None:
-        competitive = competitive.head(max_formations)
+        selected = selected.head(max_formations)
     per_by_key = per_formation.set_index("formation_key")
     obs_by_key = obs.set_index("formation_key")
     records: list[dict[str, Any]] = []
-    for index, key in enumerate(competitive["formation_key"].astype(str)):
+    for index, key in enumerate(selected["formation_key"].astype(str)):
         train_per = per_formation[per_formation["formation_key"] != key]
         train_scores = {k: v for k, v in pg_scores.items() if k != key}
         model = fit_from_aggregates(
@@ -265,14 +276,21 @@ def run_loio_backtest(
     obs: pd.DataFrame,
     *,
     families: tuple[str, ...] = ("normal", "skew"),
-    tau_year: float = DEFAULT_TAU,
+    tau_year: float = 0.0,
     n_iterations: int = 2000,
     seed: int = 20261213,
+    eval_filter: str = "competitive",
 ) -> pd.DataFrame:
     per_by_key = per_formation.set_index("formation_key")
     obs_by_key = obs.set_index("formation_key")
     records: list[dict[str, Any]] = []
     agencies = sorted(per_formation["instansi"].astype(str).unique())
+    if eval_filter == "ex_ante":
+        eval_pool = obs.loc[obs["ex_ante_competitive"], "formation_key"].astype(str)
+    elif eval_filter == "all":
+        eval_pool = obs["formation_key"].astype(str)
+    else:
+        eval_pool = obs.loc[obs["competitive"], "formation_key"].astype(str)
     for agency_index, agency in enumerate(agencies):
         train_per = per_formation[per_formation["instansi"].astype(str) != agency]
         train_keys = set(train_per["formation_key"].astype(str))
@@ -280,7 +298,7 @@ def run_loio_backtest(
         train_obs = obs[obs["formation_key"].isin(train_keys)]
         held_keys = [
             key
-            for key in obs.loc[obs["competitive"], "formation_key"].astype(str)
+            for key in eval_pool
             if str(per_by_key.loc[key, "instansi"]) == agency
         ]
         for family in families:
@@ -376,11 +394,15 @@ def tau_sensitivity(
 
 def render_report_markdown(report: dict[str, Any]) -> str:
     lines = [
-        "# SKD — Backtest Kalibrasi (LOFO/LOIO, Tiket 04)",
+        "# SKD — Backtest Kalibrasi (LOFO/LOIO)",
         "",
+        f"- Protokol evaluasi: **{report.get('eval_filter', 'ex_ante')}** (same-year `tau_year={report.get('backtest_tau_year', 0.0):.1f}`, bebas *post-outcome selection bias*)",
         f"- Status kalibrasi: **{report['calibration']['status']}**",
         f"- Alasan: {report['calibration']['reasons'] or '-'}",
         f"- Family terpilih (CRPS LOIO): **{report['family_selection']['selected']}**",
+        f"- LOIO macro-average antar-instansi (bobot setara per instansi): "
+        f"Cov80 = **{report.get('loio_macro', {}).get('coverage80', float('nan')):.3f}**, "
+        f"CRPS = **{report.get('loio_macro', {}).get('crps_model', float('nan')):.2f}**",
         f"- Sensitivitas tau {report['sensitivity']['taus']}: {report['sensitivity']['n_sensitive']} target ter-flag "
         f"(rentang P50 ≥10 poin atau keanggotaan top-{report['sensitivity']['top_n']} berubah).",
         "",
@@ -433,6 +455,8 @@ def main() -> None:
     parser.add_argument("--n-iterations", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=20261213)
     parser.add_argument("--taus", default="10,15,20")
+    parser.add_argument("--backtest-tau-year", type=float, default=0.0, help="same-year backtest shift sd (default 0)")
+    parser.add_argument("--eval-filter", choices=("ex_ante", "all", "competitive"), default="ex_ante")
     parser.add_argument("--max-formations", type=int, default=None, help="subsample LOFO for smoke runs")
     parser.add_argument("--skip-sensitivity", action="store_true")
     args = parser.parse_args()
@@ -443,7 +467,8 @@ def main() -> None:
     full_model = fit_eb_model(formations, participants)
 
     loio_records = run_loio_backtest(
-        per_formation, pg_scores, obs, n_iterations=args.n_iterations, seed=args.seed
+        per_formation, pg_scores, obs, tau_year=args.backtest_tau_year,
+        n_iterations=args.n_iterations, seed=args.seed, eval_filter=args.eval_filter,
     )
     loio_summary = summarize_records(loio_records)
     loio_crps = {
@@ -456,14 +481,11 @@ def main() -> None:
     lofo_records = run_lofo_backtest(
         per_formation, pg_scores, obs, score_family=selected_family,
         skew_alpha=float(full_model.skew_alpha) if selected_family == "skew" else 0.0,
-        n_iterations=args.n_iterations, seed=args.seed, max_formations=args.max_formations,
+        tau_year=args.backtest_tau_year, n_iterations=args.n_iterations, seed=args.seed,
+        max_formations=args.max_formations, eval_filter=args.eval_filter,
     )
     all_records = pd.concat([lofo_records, loio_records], ignore_index=True)
     metrics = summarize_records(all_records)
-    calibration = assess_calibration(
-        metrics[f"LOIO:{selected_family}"]["coverage80"],
-        metrics.get(f"LOFO:{selected_family}", {}).get("coverage80"),
-    )
 
     sensitivity_summary: dict[str, Any] = {"taus": [], "n_sensitive": 0, "flagged": []}
     sensitivity_frame = pd.DataFrame()
@@ -514,14 +536,28 @@ def main() -> None:
         }
         for name, group in selected_loio.groupby("instansi", sort=True)
     ]
+    loio_macro = {
+        "n_agencies": int(len(loio_by_agency)),
+        "coverage80": float(np.mean([row["coverage80"] for row in loio_by_agency])) if loio_by_agency else float("nan"),
+        "crps_model": float(np.mean([row["crps_model"] for row in loio_by_agency])) if loio_by_agency else float("nan"),
+        "bias_mean": float(np.mean([row["bias_mean"] for row in loio_by_agency])) if loio_by_agency else float("nan"),
+    }
+    calibration = assess_calibration(
+        loio_macro["coverage80"] if loio_by_agency else metrics[f"LOIO:{selected_family}"]["coverage80"],
+        metrics.get(f"LOFO:{selected_family}", {}).get("coverage80"),
+    )
 
     report: dict[str, Any] = {
         "n_iterations": args.n_iterations,
         "seed": args.seed,
         "tau_default": DEFAULT_TAU,
+        "backtest_tau_year": float(args.backtest_tau_year),
+        "eval_filter": args.eval_filter,
         "training_counts": audit,
         "n_competitive_formations": int(obs["competitive"].sum()),
+        "n_ex_ante_competitive_formations": int(obs["ex_ante_competitive"].sum()),
         "loio_by_agency": loio_by_agency,
+        "loio_macro": loio_macro,
         "metrics": metrics,
         "family_selection": {"selected": selected_family, "loio_crps": loio_crps, "default_family": selected_family},
         "calibration": calibration,

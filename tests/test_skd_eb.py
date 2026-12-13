@@ -7,7 +7,9 @@ import pytest
 from cpns_skd.model_eb import (
     EbModel,
     aggregate_hygiene,
+    canonical_instansi,
     beta_posterior,
+    beta_prior_moments,
     classify_breadth,
     classify_job_family,
     estimate_group_effects,
@@ -246,3 +248,73 @@ def test_tier_a_uses_agency_counts_tier_b_uses_prior_predictive() -> None:
     # Tier B same family: prior predictive only, NOT the family aggregate.
     assert params.loc["b", "pg_alpha"] == 6.0
     assert params.loc["b", "pg_beta"] == 4.0
+
+
+def test_kemendikbudristek_predecessor_alias_for_successor_agencies() -> None:
+    model = manual_model()
+    # Real 2024 header omits the comma before "dan" — normalization must still match.
+    predecessor_raw = "kementerian pendidikan, kebudayaan, riset dan teknologi"
+    predecessor = canonical_instansi(predecessor_raw)
+    model.corpus_instansi = {predecessor_raw}
+    model.instansi_effects = {predecessor: 7.0}
+    model.pg_agg_by_agency_family[(predecessor, "pustakawan")] = (80.0, 100.0)
+    targets = pd.DataFrame(
+        [
+            {
+                "target_uuid": "saintek", "instansi": "Kementerian Pendidikan Tinggi, Sains, dan Teknologi",
+                "jabatan": "Pustakawan Ahli Pertama", "nama_pendidikan": "S-1 ILMU PERPUSTAKAAN",
+            },
+            {
+                "target_uuid": "dasmen", "instansi": "Kementerian Pendidikan Dasar dan Menengah",
+                "jabatan": "Pustakawan Ahli Pertama", "nama_pendidikan": "S-1 ILMU PERPUSTAKAAN",
+            },
+        ]
+    )
+    params = target_parameters(model, targets).set_index("target_uuid")
+    assert params.loc["saintek", "evidence_tier"] == "Tier A"
+    assert params.loc["dasmen", "evidence_tier"] == "Tier A"
+    # Predecessor agency effect (+7) inherited by both successors.
+    assert params.loc["saintek", "mu"] == pytest.approx(385 + 7 - 8 - 3)
+    # Agency-family posterior via predecessor aggregates: prior (6,4) + (80,100 succ/total).
+    assert params.loc["saintek", "pg_alpha"] == 86.0
+    assert params.loc["saintek", "pg_beta"] == 24.0
+
+
+def test_beta_prior_moments_weights_by_sample_size() -> None:
+    # 50 tiny formations (n=1, 100% pass) + 1 large formation (n=500, 40% pass).
+    # Sample-size weighting keeps the prior mean near 0.45 rather than ~0.99.
+    successes = np.array([1.0] * 50 + [200.0])
+    totals = np.array([1.0] * 50 + [500.0])
+    alpha, beta = beta_prior_moments(successes, totals)
+    mean = alpha / (alpha + beta)
+    assert 0.40 <= mean <= 0.50
+
+
+def test_successor_ministry_maps_to_predecessor_tier_a() -> None:
+    model = manual_model()
+    predecessor = "kementerian pendidikan kebudayaan riset dan teknologi"
+    model.corpus_instansi.add(predecessor)
+    model.instansi_effects[predecessor] = -4.0
+    model.pg_agg_by_agency_family[(predecessor, "pustakawan")] = (70.0, 150.0)
+    targets = pd.DataFrame(
+        [
+            {
+                "target_uuid": "dikti",
+                "instansi": "Kementerian Pendidikan Tinggi, Sains, dan Teknologi",
+                "jabatan": "Pustakawan Ahli Pertama",
+                "nama_pendidikan": "S-1 ILMU PERPUSTAKAAN",
+            },
+            {
+                "target_uuid": "dasmen",
+                "instansi": "Kementerian Pendidikan Dasar dan Menengah",
+                "jabatan": "Pustakawan Ahli Pertama",
+                "nama_pendidikan": "S-1 ILMU PERPUSTAKAAN",
+            },
+        ]
+    )
+    params = target_parameters(model, targets).set_index("target_uuid")
+    assert params.loc["dikti", "evidence_tier"] == "Tier A"
+    assert params.loc["dasmen", "evidence_tier"] == "Tier A"
+    assert params.loc["dikti", "sigma_inst_extra"] == 0.0
+    assert params.loc["dikti", "mu"] == pytest.approx(385 - 4 - 8 - 3)
+    assert params.loc["dikti", "pg_alpha"] == 76.0

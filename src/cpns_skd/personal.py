@@ -27,9 +27,20 @@ from typing import Any
 import numpy as np
 from scipy import stats
 
-from .constants import DEFAULT_PERSONAL_STD, SUBTEST_MAX, SUBTEST_PG
+from .constants import DEFAULT_PERSONAL_STD, PG_FLOOR, SCORE_CEILING, SUBTEST_MAX, SUBTEST_PG
 
 SUBTESTS = ("twk", "tiu", "tkp")
+
+
+def _allocate_fixed_total(total: float) -> dict[str, float]:
+    """Deterministic subtest split within [PG, MAX] summing exactly to ``total``."""
+    excess = total - float(PG_FLOOR)
+    headrooms = {name: float(SUBTEST_MAX[name] - SUBTEST_PG[name]) for name in SUBTESTS}
+    total_headroom = sum(headrooms.values())
+    return {
+        name: float(SUBTEST_PG[name]) + excess * (headrooms[name] / total_headroom)
+        for name in SUBTESTS
+    }
 
 
 @dataclass
@@ -37,23 +48,34 @@ class PersonalScoreDistribution:
     mean: dict[str, float]
     std: dict[str, float]
     sources: dict[str, str] = field(default_factory=dict)
+    mode: str = "stochastic"
+    fixed_total: float | None = None
 
     @property
     def expected_total(self) -> float:
+        if self.fixed_total is not None:
+            return float(self.fixed_total)
         return float(sum(self.mean[name] for name in SUBTESTS))
 
     def pg_risk(self) -> dict[str, float]:
-        """Marginal P(subtest < passing grade) per subtest (analytic normal)."""
-        return {
-            name: float(stats.norm.cdf((SUBTEST_PG[name] - self.mean[name]) / self.std[name]))
-            for name in SUBTESTS
-        }
+        """Marginal P(subtest < passing grade) per subtest (analytic normal or fixed)."""
+        if self.mode == "fixed_skd_2024":
+            return {name: 0.0 for name in SUBTESTS}
+        risks: dict[str, float] = {}
+        for name in SUBTESTS:
+            if self.std[name] == 0.0:
+                risks[name] = 0.0 if self.mean[name] >= SUBTEST_PG[name] else 1.0
+            else:
+                risks[name] = float(stats.norm.cdf((SUBTEST_PG[name] - self.mean[name]) / self.std[name]))
+        return risks
 
     def pg_pass_all_probability(self) -> float:
         return float(np.prod([1.0 - risk for risk in self.pg_risk().values()]))
 
     def summary(self) -> dict[str, Any]:
         return {
+            "mode": self.mode,
+            "fixed_total": self.fixed_total,
             "mean": self.mean,
             "std": self.std,
             "sources": self.sources,
@@ -122,6 +144,38 @@ def load_personal_config(path: Path) -> PersonalScoreDistribution:
     if not isinstance(config, dict):
         raise ValueError("personal config must be a mapping at top level")
 
+    fixed_raw = config.get("fixed_skd_2024", config.get("fixed_total"))
+    if fixed_raw is not None:
+        try:
+            fixed_total = float(fixed_raw)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"fixed_skd_2024 must be numeric, got {fixed_raw!r}") from error
+        if not PG_FLOOR <= fixed_total <= SCORE_CEILING:
+            raise ValueError(
+                f"fixed_skd_2024 score {fixed_total} outside valid carry-over range [{PG_FLOOR}, {SCORE_CEILING}]"
+            )
+        subtests_raw = config.get("fixed_subtests")
+        if subtests_raw is not None:
+            if not isinstance(subtests_raw, dict):
+                raise ValueError("fixed_subtests must be a mapping with twk/tiu/tkp")
+            mean_fixed = {name: _validate_score(name, subtests_raw.get(name)) for name in SUBTESTS}
+            for name in SUBTESTS:
+                if mean_fixed[name] < SUBTEST_PG[name]:
+                    raise ValueError(
+                        f"fixed_subtests.{name} ({mean_fixed[name]}) below passing grade {SUBTEST_PG[name]}"
+                    )
+            if abs(sum(mean_fixed.values()) - fixed_total) > 1e-6:
+                raise ValueError("fixed_subtests must sum to fixed_skd_2024")
+        else:
+            mean_fixed = _allocate_fixed_total(fixed_total)
+        return PersonalScoreDistribution(
+            mean=mean_fixed,
+            std={name: 0.0 for name in SUBTESTS},
+            sources={name: "fixed_skd_2024" for name in SUBTESTS},
+            mode="fixed_skd_2024",
+            fixed_total=fixed_total,
+        )
+
     recency = config.get("recency_half_life_days")
     recency_half_life = float(recency) if recency is not None else None
     if recency_half_life is not None and recency_half_life <= 0:
@@ -156,8 +210,8 @@ def load_personal_config(path: Path) -> PersonalScoreDistribution:
                 raise ValueError(f"subtest_overrides.{name} requires a mean")
             mean[name] = _validate_score(name, override["mean"])
             override_std = float(override.get("std", default_std))
-            if override_std <= 0:
-                raise ValueError(f"subtest_overrides.{name}.std must be > 0")
+            if override_std < 0:
+                raise ValueError(f"subtest_overrides.{name}.std must be >= 0")
             std[name] = override_std
             sources[name] = "override"
             continue
@@ -178,15 +232,18 @@ def load_personal_config(path: Path) -> PersonalScoreDistribution:
 def draw_personal_scores(
     distribution: PersonalScoreDistribution, rng: np.random.Generator, n_draws: int
 ) -> dict[str, np.ndarray]:
-    """Independent clipped normal draws per subtest from the personal distribution."""
-    return {
-        name: np.clip(
-            rng.normal(distribution.mean[name], distribution.std[name], size=n_draws),
-            0,
-            SUBTEST_MAX[name],
-        )
-        for name in SUBTESTS
-    }
+    """Independent clipped normal draws (or exact constants when std == 0)."""
+    draws: dict[str, np.ndarray] = {}
+    for name in SUBTESTS:
+        if distribution.std[name] == 0.0:
+            draws[name] = np.full(n_draws, float(distribution.mean[name]), dtype=float)
+        else:
+            draws[name] = np.clip(
+                rng.normal(distribution.mean[name], distribution.std[name], size=n_draws),
+                0,
+                SUBTEST_MAX[name],
+            )
+    return draws
 
 
 def personal_pass_mask(personal_draws: dict[str, np.ndarray]) -> np.ndarray:

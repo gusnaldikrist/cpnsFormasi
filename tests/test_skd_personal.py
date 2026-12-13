@@ -159,3 +159,26 @@ def test_score_gap_unreachable_when_subtest_always_fails_pg() -> None:
     gap, prob = score_gap_for_target_probability(np.full(100, 300.0), draws)
     assert gap is None
     assert prob == 0.0
+
+
+def test_fixed_skd_2024_carryover_is_deterministic_with_zero_pg_risk(tmp_path: Path) -> None:
+    path = write_config(tmp_path, "fixed_skd_2024: 440\n")
+    dist = load_personal_config(path)
+    assert dist.mode == "fixed_skd_2024"
+    assert dist.expected_total == 440.0
+    assert dist.std == {"twk": 0.0, "tiu": 0.0, "tkp": 0.0}
+    assert dist.pg_risk() == {"twk": 0.0, "tiu": 0.0, "tkp": 0.0}
+    assert dist.pg_pass_all_probability() == 1.0
+
+    cutoffs = np.array([400.0, 439.0, 440.0, 441.0, 460.0])
+    draws = draw_personal_scores(dist, np.random.default_rng(1), len(cutoffs))
+    totals = draws["twk"] + draws["tiu"] + draws["tkp"]
+    assert np.allclose(totals, 440.0)
+    assert personal_pass_probability(cutoffs, draws) == pytest.approx(0.6)
+
+
+def test_fixed_skd_2024_rejects_out_of_range(tmp_path: Path) -> None:
+    for bad in (310, 551):
+        path = write_config(tmp_path, f"fixed_skd_2024: {bad}\n")
+        with pytest.raises(ValueError, match="outside valid carry-over range"):
+            load_personal_config(path)

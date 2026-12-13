@@ -36,6 +36,7 @@ SKD_DB_SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS skd_source_file (
     file_sha256                VARCHAR PRIMARY KEY,
     file_name                  VARCHAR NOT NULL,
+    periode_seleksi            BIGINT NOT NULL DEFAULT 2024 CHECK (periode_seleksi >= 2021),
     n_formasi                  BIGINT NOT NULL CHECK (n_formasi >= 0),
     n_peserta                  BIGINT NOT NULL CHECK (n_peserta >= 0),
     n_peserta_tahun_non2024    BIGINT NOT NULL CHECK (n_peserta_tahun_non2024 >= 0),
@@ -94,6 +95,23 @@ CREATE TABLE IF NOT EXISTS skd_hist_peserta_anon (
 
 FORMATION_SHEET = "Rekap_Formasi"
 PARTICIPANT_SHEET = "Data_Peserta"
+MIN_SUPPORTED_PERIOD = 2021
+
+
+def infer_periode_seleksi(path: Path, participants: pd.DataFrame) -> int:
+    """Infer selection cycle year from filename or max tahun_skd; reject pre-2021."""
+    match = re.search(r"_(20\d{2})(?:\.xlsx)?$", path.name, flags=re.IGNORECASE)
+    if match:
+        period = int(match.group(1))
+    else:
+        years = pd.to_numeric(participants["tahun_skd"], errors="coerce").dropna()
+        period = int(years.max()) if not years.empty else 2024
+    if period < MIN_SUPPORTED_PERIOD:
+        raise ValueError(
+            f"periode_seleksi {period} < {MIN_SUPPORTED_PERIOD} "
+            "(pre-2021 100-question scale-500 regime is unsupported)"
+        )
+    return period
 
 
 def sha256_file(path: Path) -> str:
@@ -249,11 +267,12 @@ def read_workbook(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int
 
     formations = validate_formations(pd.DataFrame(formation_records, columns=FORMATION_COLUMNS))
     participants = validate_participants(pd.DataFrame(participant_records, columns=PARTICIPANT_COLUMNS))
+    periode = infer_periode_seleksi(path, participants)
     audit = {
         "n_formasi": int(len(formations)),
         "n_peserta": int(len(participants)),
         "n_peserta_tahun_non2024": int(
-            ((participants["tahun_skd"].notna()) & (participants["tahun_skd"] != 2024)).sum()
+            ((participants["tahun_skd"].notna()) & (participants["tahun_skd"] != periode)).sum()
         ),
         "n_formasi_censored": int((formations["lolos_pg_jml"] <= 3 * formations["kuota_formasi"]).sum()),
     }
@@ -265,6 +284,9 @@ def connect_skd_db(db_path: Path) -> duckdb.DuckDBPyConnection:
     connection = duckdb.connect(str(db_path))
     connection.execute("SET TimeZone='Asia/Jakarta'")
     connection.execute(SKD_DB_SCHEMA_SQL)
+    connection.execute(
+        "ALTER TABLE skd_source_file ADD COLUMN IF NOT EXISTS periode_seleksi BIGINT DEFAULT 2024"
+    )
     return connection
 
 
@@ -291,12 +313,18 @@ def _insert_frame(
 def _stored_result(connection: duckdb.DuckDBPyConnection, digest: str, file_name: str) -> dict[str, Any]:
     row = connection.execute(
         """
-        SELECT n_formasi, n_peserta, n_peserta_tahun_non2024, n_formasi_censored
+        SELECT periode_seleksi, n_formasi, n_peserta, n_peserta_tahun_non2024, n_formasi_censored
         FROM skd_source_file WHERE file_sha256 = ?
         """,
         [digest],
     ).fetchone()
-    counts = {"n_formasi": row[0], "n_peserta": row[1], "n_peserta_tahun_non2024": row[2], "n_formasi_censored": row[3]}
+    counts = {
+        "periode_seleksi": row[0],
+        "n_formasi": row[1],
+        "n_peserta": row[2],
+        "n_peserta_tahun_non2024": row[3],
+        "n_formasi_censored": row[4],
+    }
     return {"file_name": file_name, "file_sha256": digest, "status": "skipped", **counts}
 
 
@@ -310,16 +338,17 @@ def ingest_workbook(connection: duckdb.DuckDBPyConnection, path: Path) -> dict[s
         return _stored_result(connection, digest, path.name)
 
     formations, participants, audit = read_workbook(path)
+    periode = infer_periode_seleksi(path, participants)
     connection.execute("BEGIN TRANSACTION")
     try:
         connection.execute(
             """
             INSERT INTO skd_source_file
-                (file_sha256, file_name, n_formasi, n_peserta,
+                (file_sha256, file_name, periode_seleksi, n_formasi, n_peserta,
                  n_peserta_tahun_non2024, n_formasi_censored)
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            [digest, path.name, audit["n_formasi"], audit["n_peserta"],
+            [digest, path.name, periode, audit["n_formasi"], audit["n_peserta"],
              audit["n_peserta_tahun_non2024"], audit["n_formasi_censored"]],
         )
         formation_rows = formations.assign(file_sha256=digest)
@@ -335,7 +364,7 @@ def ingest_workbook(connection: duckdb.DuckDBPyConnection, path: Path) -> dict[s
     except Exception:
         connection.execute("ROLLBACK")
         raise
-    return {"file_name": path.name, "file_sha256": digest, "status": "ingested", **audit}
+    return {"file_name": path.name, "file_sha256": digest, "periode_seleksi": periode, "status": "ingested", **audit}
 
 
 def ingest_directory(connection: duckdb.DuckDBPyConnection, input_dir: Path) -> list[dict[str, Any]]:

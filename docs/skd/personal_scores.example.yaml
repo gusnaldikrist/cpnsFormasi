@@ -1,7 +1,14 @@
 # Personal score config template (Tiket 05) — salin ke data/skd/personal_scores.yaml
-# lalu isi dengan skor Anda. Pipeline otomatis memakainya bila file itu ada.
+# lalu isi dengan skor Anda (JANGAN tulis nama/NIK — guardrail Zero PII).
+# Pipeline otomatis memakainya bila file itu ada.
 #
-# Tiga cara memberi skor per subtest (TWK maks 150 / PG 65, TIU maks 175 / PG 80,
+# 0) Mode Carry-Over Nilai SKD 2024 Tetap (KepmenPAN-RB No. 674/2026 Lampiran I angka 6):
+#    Jika memakai nilai SKD 2024 tanpa ikut tes ulang (std = 0, risiko gagal PG subtes = 0):
+# fixed_skd_2024: 440
+# # Opsional jika ingin mencatat rincian subtes (harus lulus NAB & berjumlah sama):
+# # fixed_subtests: {twk: 105, tiu: 145, tkp: 190}
+#
+# Tiga cara lain jika ikut tes SKD 2026 (TWK maks 150 / PG 65, TIU maks 175 / PG 80,
 # TKP maks 225 / PG 166). Resolusi per subtest: override > entri > default.
 #
 # 1) SKD sebelumnya (satu entri):

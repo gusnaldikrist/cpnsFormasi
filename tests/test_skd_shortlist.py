@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import pandas as pd
 
-from cpns_skd.shortlist import build_shortlist_table, render_shortlist_markdown
+from cpns_skd.shortlist import (
+    build_shortlist_table,
+    detect_allocation_risk,
+    render_shortlist_markdown,
+)
 
 
 def prediction_row(uuid: str, scenario: str, **overrides: object) -> dict[str, object]:
@@ -111,3 +115,13 @@ def test_render_includes_personal_column_when_present() -> None:
         generated_date="2026-12-13",
     )
     assert "P Personal (Stress)" in markdown
+    assert "674 Tahun 2026" in markdown
+    assert "Ringkasan Lintas Instansi" in markdown
+    assert "Top 3 Kandidat per Instansi" in markdown
+
+
+def test_detect_allocation_risk_flags_java_magnet_ptn() -> None:
+    inst = "Kementerian Pendidikan Tinggi, Sains, dan Teknologi"
+    assert detect_allocation_risk(inst, "5374 | Institut Teknologi Bandung | UPT Perpustakaan") == "magnet_ptn_jawa"
+    assert detect_allocation_risk(inst, "2453 | Universitas Timor | UPA Perpustakaan") == "-"
+    assert detect_allocation_risk("Kementerian Kelautan dan Perikanan", "Politeknik Karawang") == "-"

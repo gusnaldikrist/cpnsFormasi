@@ -110,42 +110,68 @@ def classify_breadth(qualification: Any) -> str:
 
 
 def canonical_instansi(name: Any) -> str:
-    return re.sub(r"\s+", " ", str(name or "")).strip().casefold()
+    # Commas are not load-bearing in agency names (the 2024 Kemendikbudristek
+    # header omits the comma before "dan" that the 2026 successor name has).
+    cleaned = re.sub(r"\s+", " ", str(name or "").replace(",", " ")).strip().casefold()
+    return HISTORICAL_AGENCY_ALIASES.get(cleaned, cleaned)
+
+
+# Kemendikbudristek (2024 corpus) split into Kemendiktisaintek and
+# Kemendikdasmen; both successors inherit the predecessor agency evidence.
+# In 2021/2023 workbooks the ministry header reads "Kementerian Pendidikan dan Kebudayaan".
+PREDECESSOR_AGENCY = "kementerian pendidikan kebudayaan riset dan teknologi"
+HISTORICAL_AGENCY_ALIASES: dict[str, str] = {
+    "kementerian pendidikan dan kebudayaan": PREDECESSOR_AGENCY,
+}
+SUCCESSOR_AGENCIES = {
+    "kementerian pendidikan tinggi sains dan teknologi",
+    "kementerian pendidikan dasar dan menengah",
+}
 
 
 def evidence_tier_for(instansi: str, corpus_instansi: set[str]) -> str:
     canonical = canonical_instansi(instansi)
+    corpus = {canonical_instansi(name) for name in corpus_instansi}
     if "gizi" in canonical:
         return "Tier C"
-    if canonical in corpus_instansi:
+    if canonical in corpus:
+        return "Tier A"
+    if canonical in SUCCESSOR_AGENCIES and PREDECESSOR_AGENCY in corpus:
         return "Tier A"
     return "Tier B"
 
 
 def beta_prior_moments(successes: np.ndarray, totals: np.ndarray) -> tuple[float, float]:
-    """Method-of-moments Beta(a0, b0) prior from per-formation rates.
+    """Kleinman sample-size-weighted Beta(a0, b0) method-of-moments prior.
 
-    The observed variance of formation rates is corrected for binomial
-    sampling noise (mean of p(1-p)/n_j), so tiny formations with rates of
-    exactly 0 or 1 do not collapse the prior into a U shape.
+    Weighting by formation denominator prevents tiny formations (n=1..3)
+    from distorting the prior mean or overdispersion estimate.
     """
     successes = np.asarray(successes, dtype=float)
     totals = np.asarray(totals, dtype=float)
     valid = totals > 0
     if valid.sum() == 0:
         return 1.0, 1.0
-    rates = successes[valid] / totals[valid]
-    denominators = totals[valid]
-    mean_rate = float(np.clip(np.mean(rates), 1e-4, 1 - 1e-4))
-    if len(rates) >= 2:
-        sampling_var = float(np.mean(mean_rate * (1 - mean_rate) / denominators))
-        between_var = float(np.var(rates, ddof=1)) - sampling_var
+    s_valid = successes[valid]
+    n_valid = totals[valid]
+    rates = s_valid / n_valid
+    total_n = float(np.sum(n_valid))
+    mean_rate = float(np.clip(np.sum(s_valid) / total_n, 1e-4, 1 - 1e-4))
+    k_groups = len(n_valid)
+    if k_groups >= 2:
+        q_stat = float(np.sum(n_valid * (rates - mean_rate) ** 2))
+        denom = total_n - k_groups - float(np.sum(n_valid**2)) / total_n + 1.0
+        if denom > 0:
+            rho = (q_stat / (mean_rate * (1.0 - mean_rate)) - (k_groups - 1.0)) / denom
+        else:
+            rho = 0.0
     else:
-        between_var = 0.0
-    if between_var <= 0:
+        rho = 0.0
+    if rho <= 0:
         concentration = 1_000.0
     else:
-        concentration = mean_rate * (1 - mean_rate) / between_var - 1.0
+        rho = min(rho, 1.0 - 1e-4)
+        concentration = (1.0 - rho) / rho
     concentration = float(np.clip(concentration, 0.5, 10_000.0))
     return mean_rate * concentration, (1 - mean_rate) * concentration
 
@@ -245,19 +271,24 @@ def _is_s1_umum(frame: pd.DataFrame) -> pd.Series:
 
 
 def aggregate_hygiene(
-    formations: pd.DataFrame, participants: pd.DataFrame
+    formations: pd.DataFrame,
+    participants: pd.DataFrame,
+    *,
+    training_year: int = TRAINING_YEAR,
 ) -> tuple[pd.DataFrame, dict[str, np.ndarray], dict[str, Any]]:
-    """Per-formation 2024-only aggregates for S-1/UMUM training formations.
+    """Per-formation fresh-year-only aggregates for S-1/UMUM training formations.
 
-    Non-2024 rows are counted (retained) but excluded from every rate and
-    from the conditional PG score distribution.
+    Carry-over rows (tahun_skd != training_year) are counted (retained) but
+    excluded from every rate and from the conditional PG score distribution.
     """
     train = formations.loc[_is_s1_umum(formations)].copy()
+    if "exam_year" in train.columns:
+        train = train[train["exam_year"] == training_year]
     train["job_family"] = train["jabatan_formasi"].map(classify_job_family)
     train["breadth"] = train["pendidikan_syarat"].map(classify_breadth)
 
     scoped = participants[participants["formation_key"].isin(set(train["formation_key"]))].copy()
-    is_2024 = pd.to_numeric(scoped["tahun_skd"], errors="coerce") == TRAINING_YEAR
+    is_2024 = pd.to_numeric(scoped["tahun_skd"], errors="coerce") == training_year
     keterangan = scoped["keterangan"].fillna("").astype(str).str.strip().str.upper()
     hadir = (keterangan != "TH") & is_2024
     no_keterangan = keterangan == ""
@@ -423,10 +454,16 @@ def fit_from_aggregates(
 
 
 def fit_eb_model(
-    formations: pd.DataFrame, participants: pd.DataFrame, *, tau_year: float = DEFAULT_TAU
+    formations: pd.DataFrame,
+    participants: pd.DataFrame,
+    *,
+    tau_year: float = DEFAULT_TAU,
+    training_year: int = TRAINING_YEAR,
 ) -> EbModel:
     """Fit Beta-Binomial priors and shrunk additive score effects from raw frames."""
-    per_formation, pg_scores, audit = aggregate_hygiene(formations, participants)
+    per_formation, pg_scores, audit = aggregate_hygiene(
+        formations, participants, training_year=training_year
+    )
     return fit_from_aggregates(per_formation, pg_scores, audit, tau_year=tau_year, estimate_skew=True)
 
 
@@ -438,9 +475,16 @@ def target_parameters(model: EbModel, targets: pd.DataFrame) -> pd.DataFrame:
         family = classify_job_family(record["jabatan"])
         breadth = classify_breadth(record["nama_pendidikan"])
         tier = evidence_tier_for(str(record["instansi"]), model.corpus_instansi)
+        agency_candidates = [canonical_instansi(record["instansi"])]
+        if agency_candidates[0] in SUCCESSOR_AGENCIES:
+            agency_candidates.append(PREDECESSOR_AGENCY)
+        agency_effect = next(
+            (model.instansi_effects[key] for key in agency_candidates if key in model.instansi_effects),
+            0.0,
+        )
         mu = (
             model.mu0
-            + model.instansi_effects.get(canonical_instansi(record["instansi"]), 0.0)
+            + agency_effect
             + model.job_effects.get(family, 0.0)
             + model.breadth_effects.get(breadth, 0.0)
         )
@@ -449,7 +493,17 @@ def target_parameters(model: EbModel, targets: pd.DataFrame) -> pd.DataFrame:
         # Tier B/C (agency unseen): the family/global prior itself is the
         # predictive distribution -- a tight family-aggregate posterior
         # would hide agency heterogeneity (backtest ticket 04 finding).
-        agency_key = canonical_instansi(record["instansi"])
+        def _resolve_family_agg(agg: dict) -> tuple[float, float] | None:
+            for key in agency_candidates:
+                if (key, family) in agg:
+                    return agg[(key, family)]
+            return None
+
+        def _resolve_agency_agg(agg: dict) -> tuple[float, float] | None:
+            for key in agency_candidates:
+                if key in agg:
+                    return agg[key]
+            return None
 
         def predictive_params(
             prior: tuple[float, float],
@@ -467,14 +521,14 @@ def target_parameters(model: EbModel, targets: pd.DataFrame) -> pd.DataFrame:
 
         hadir_a, hadir_b = predictive_params(
             model.hadir_prior_by_family.get(family, model.hadir_prior_global),
-            model.hadir_agg_by_agency_family.get((agency_key, family)),
-            model.hadir_agg_by_agency.get(agency_key),
+            _resolve_family_agg(model.hadir_agg_by_agency_family),
+            _resolve_agency_agg(model.hadir_agg_by_agency),
             model.hadir_agg_by_family.get(family),
         )
         pg_a, pg_b = predictive_params(
             model.pg_prior_by_family.get(family, model.pg_prior_global),
-            model.pg_agg_by_agency_family.get((agency_key, family)),
-            model.pg_agg_by_agency.get(agency_key),
+            _resolve_family_agg(model.pg_agg_by_agency_family),
+            _resolve_agency_agg(model.pg_agg_by_agency),
             model.pg_agg_by_family.get(family),
         )
         rows.append(
@@ -497,28 +551,35 @@ def target_parameters(model: EbModel, targets: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def load_training_frames(skd_db: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def load_training_frames(
+    skd_db: Path, *, periode: int | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     if not skd_db.exists():
         raise ValueError(f"SKD historical database not found: {skd_db}; run cpns_skd.ingest first")
     connection = duckdb.connect(str(skd_db), read_only=True)
     try:
         formations = connection.execute(
             """
-            SELECT file_sha256, formasi_id, instansi, jabatan_formasi, jenis_formasi,
-                   jenjang_pendidikan, pendidikan_syarat, kuota_formasi
-            FROM skd_hist_formasi
+            SELECT f.file_sha256, s.file_name, f.formasi_id, f.kode_instansi, f.instansi, f.jabatan_formasi,
+                   f.jenis_formasi, f.jenjang_pendidikan, f.pendidikan_syarat, f.kuota_formasi
+            FROM skd_hist_formasi f JOIN skd_source_file s USING (file_sha256)
             """
         ).df()
         participants = connection.execute(
             """
-            SELECT file_sha256, formasi_id, tahun_skd, twk, tiu, tkp, total, keterangan
-            FROM skd_hist_peserta_anon
+            SELECT p.file_sha256, s.file_name, p.formasi_id, p.tahun_skd, p.twk, p.tiu, p.tkp, p.total, p.keterangan
+            FROM skd_hist_peserta_anon p JOIN skd_source_file s USING (file_sha256)
             """
         ).df()
     finally:
         connection.close()
     for frame in (formations, participants):
         frame["formation_key"] = frame["file_sha256"].astype(str).str[:12] + "|" + frame["formasi_id"].astype(str)
+        years = frame["file_name"].astype(str).str.extract(r"((?:20)\d\d)")[0]
+        frame["exam_year"] = pd.to_numeric(years, errors="coerce")
+    if periode is not None:
+        formations = formations[formations["exam_year"] == int(periode)].copy()
+        participants = participants[participants["exam_year"] == int(periode)].copy()
     return formations, participants
 
 

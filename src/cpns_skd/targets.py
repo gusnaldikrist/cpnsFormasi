@@ -53,16 +53,14 @@ TARGET_COLUMNS = {
 
 
 def canonical_instansi(name: Any) -> str:
-    return re.sub(r"\s+", " ", str(name or "")).strip().casefold()
+    return re.sub(r"\s+", " ", str(name or "").replace(",", " ")).strip().casefold()
 
 
 def evidence_tier_for(instansi: str, corpus_instansi: set[str]) -> str:
-    canonical = canonical_instansi(instansi)
-    if "gizi" in canonical:
-        return "Tier C"
-    if canonical in corpus_instansi:
-        return "Tier A"
-    return "Tier B"
+    # Single source of truth in model_eb (incl. Kemendikbudristek predecessor alias).
+    from .model_eb import evidence_tier_for as _evidence_tier_for
+
+    return _evidence_tier_for(instansi, corpus_instansi)
 
 
 def load_target_csv(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
@@ -407,6 +405,7 @@ def main() -> None:
     parser.add_argument("--personal-config", type=Path, default=None, help="personal scores YAML/JSON (default: data/skd/personal_scores.yaml when present)")
     parser.add_argument("--no-personal", action="store_true", help="force grid-only mode even if a personal config exists")
     parser.add_argument("--tau", type=float, default=15.0, help="cross-year difficulty shift sd (points)")
+    parser.add_argument("--delta-year", type=float, default=0.0, help="empirical cross-year score drift mean (points)")
     parser.add_argument("--n-iterations", type=int, default=10_000)
     parser.add_argument("--seed", type=int, default=20261213)
     args = parser.parse_args()
@@ -449,7 +448,7 @@ def main() -> None:
     personal_summary: dict[str, Any] | None = None
     cutoff_samples: dict[str, Any] = {}
     predictions = simulate_eb_cutoffs(
-        scenario_rows, params, tau_year=args.tau,
+        scenario_rows, params, tau_year=args.tau, delta_year=args.delta_year,
         n_iterations=args.n_iterations, seed=args.seed,
         cutoff_samples=cutoff_samples if personal_path is not None else None,
     )
@@ -468,6 +467,10 @@ def main() -> None:
             gap, _ = score_gap_for_target_probability(samples, personal_draws)
             gaps.append(float(gap) if gap is not None else np.nan)
         predictions["p_lolos_personal"] = personal_probs
+        predictions["personal_mode"] = distribution.mode
+        predictions["personal_expected_total"] = distribution.expected_total
+        predictions["margin_p80"] = distribution.expected_total - predictions["cutoff_p80"]
+        predictions["margin_p90"] = distribution.expected_total - predictions["cutoff_p90"]
         predictions["score_gap_80"] = gaps
         predictions["gap_80_reachable"] = [not np.isnan(value) for value in gaps]
         predictions["pg_pass_all_prob"] = pass_all

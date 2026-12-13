@@ -281,6 +281,7 @@ def simulate_eb_cutoffs(
     target_params: pd.DataFrame,
     *,
     tau_year: float = 15.0,
+    delta_year: float = 0.0,
     n_iterations: int = 10_000,
     seed: int = 20261213,
     score_grid: Sequence[int] = DEFAULT_SCORE_GRID,
@@ -345,8 +346,8 @@ def simulate_eb_cutoffs(
         tau_formation = float(param.get("tau_formation", 0.0)) if "tau_formation" in param.index else 0.0
         if tau_formation > 0:
             mu_draws = mu_draws + rng.normal(0.0, tau_formation, size=n_iterations)
-        if tau_year > 0:
-            mu_draws = mu_draws + rng.normal(0.0, tau_year, size=n_iterations)
+        if tau_year > 0 or delta_year != 0.0:
+            mu_draws = mu_draws + rng.normal(delta_year, tau_year, size=n_iterations)
 
         cutoffs = np.full(n_iterations, float(PG_FLOOR))
         competitive = pg_draws > 3 * kuota
