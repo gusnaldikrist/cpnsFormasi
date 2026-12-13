@@ -51,7 +51,7 @@ def main() -> None:
         file_path=args.raw_html,
         source_url=source_url,
         method="httpx-get",
-        content_type="text/html",
+        content_type="text/html" if args.raw_html.suffix.casefold() in {".html", ".htm"} else "text/plain",
         parser_version=PARSER_VERSION,
         captured_at=rows[0]["as_of_wib"],
     )
