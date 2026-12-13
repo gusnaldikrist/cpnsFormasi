@@ -24,8 +24,10 @@ ingest:
 	  --source-url "$(SPF_URL)" --captured-at "$$(TZ=Asia/Jakarta date -Iseconds)"
 
 official:
-	HTML=$$(ls -t data/raw/release/*kompas_bkn_4des2026.html | head -1); \
-	$(PY) -m cpns_measure.ingest_official_aggregate --db $(DB) --raw-html "$$HTML"
+	HTML=$$(ls -t data/raw/release/*detik_bkn_8des2026.html | head -1); \
+	$(PY) -m cpns_measure.ingest_official_aggregate --db $(DB) --raw-html "$$HTML" \
+	  --csv data/reference/official_instance_2026-12-08.csv \
+	  --expected-rows 23 --total-pemilih 886583 --total-submit 359451
 
 parse: ingest
 

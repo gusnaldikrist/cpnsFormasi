@@ -133,12 +133,12 @@ def render_markdown(summary: dict, instance: pd.DataFrame, candidates: pd.DataFr
 - As-of: `{summary['as_of_wib']}` (fase pendaftaran)
 - Profil: `{summary['profile']}`
 - Metode: `{summary['method']}`
-- Rasio nasional (22 instansi): **{summary['national_ratio']:.2f}** pelamar/kursi
+- Rasio nasional (instansi beragregat resmi): **{summary['national_ratio']:.2f}** pelamar/kursi
 - Kandidat shortlist: {summary['candidates']}; berstatus serial: {summary['serial']}
 
 > Angka per formasi adalah **alokasi prior**, bukan angka BKN per formasi. Semua baris wajib dibaca dengan interval.
 
-## Instansi paling longgar (resmi, 4 Des 2026 11.00 WIB)
+## Instansi paling longgar (resmi, {summary['as_of_wib']})
 
 {markdown_table(loose, ['instansi', 'jumlah', 'pemilih_formasi', 'ratio_ci'])}
 
@@ -163,7 +163,9 @@ Snapshot >72 jam, lonjakan >2x median instansi, kuota/definisi berubah, invarian
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", type=Path, default=REPO_ROOT / "data" / "cpns.duckdb")
-    parser.add_argument("--as-of", default="2026-12-04T11:00:00+07:00")
+    parser.add_argument("--as-of", default="2026-12-08T09:30:00+07:00")
+    parser.add_argument("--expected-pemilih", type=int, default=886_583)
+    parser.add_argument("--expected-submit", type=int, default=359_451)
     parser.add_argument("--profile-education", default="S-1")
     parser.add_argument("--profile-jenis", default="UMUM")
     parser.add_argument("--top", type=int, default=30)
@@ -203,9 +205,9 @@ def main() -> None:
     instance = pivot.merge(quotas, on="instansi", how="left", validate="one_to_one")
     if instance["jumlah"].isna().any():
         raise SystemExit(f"instansi tanpa kuota: {instance.loc[instance['jumlah'].isna(), 'instansi'].tolist()}")
-    if int(instance["pemilih_formasi"].sum()) != 570_546:
+    if int(instance["pemilih_formasi"].sum()) != args.expected_pemilih:
         raise SystemExit("total pemilih tidak sama dengan rilis resmi")
-    if int(instance["submit"].sum()) != 191_426:
+    if int(instance["submit"].sum()) != args.expected_submit:
         raise SystemExit("total submit tidak sama dengan rilis resmi")
 
     covered_instansi = set(instance["instansi"].astype(str))
@@ -353,7 +355,7 @@ def main() -> None:
         "formations_without_aggregate": int(len(formations_all) - len(formations)),
         "serial": statuses.count("serial"),
         "per_instansi": args.per_instansi,
-        "national_ratio": 570_546 / int(formations["jumlah"].sum()),
+        "national_ratio": args.expected_pemilih / int(formations["jumlah"].sum()),
         "method": "allocation (prior-driven); no direct formation counts",
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")

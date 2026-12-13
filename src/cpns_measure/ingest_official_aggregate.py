@@ -19,14 +19,17 @@ def main() -> None:
     parser.add_argument("--csv", type=Path, default=REPO_ROOT / "data" / "reference" / "official_instance_2026-12-04.csv")
     parser.add_argument("--raw-html", type=Path, required=True)
     parser.add_argument("--db", type=Path, default=REPO_ROOT / "data" / "cpns.duckdb")
+    parser.add_argument("--expected-rows", type=int, default=22)
+    parser.add_argument("--total-pemilih", type=int, default=570_546)
+    parser.add_argument("--total-submit", type=int, default=191_426)
     args = parser.parse_args()
 
     rows = list(csv.DictReader(args.csv.open(encoding="utf-8")))
-    if len(rows) != 22:
-        raise SystemExit(f"harus 22 instansi, dapat {len(rows)}")
+    if len(rows) != args.expected_rows:
+        raise SystemExit(f"harus {args.expected_rows} instansi, dapat {len(rows)}")
     total_p = sum(int(row["pemilih_formasi"]) for row in rows)
     total_s = sum(int(row["submit"]) for row in rows)
-    if total_p != 570_546 or total_s != 191_426:
+    if total_p != args.total_pemilih or total_s != args.total_submit:
         raise SystemExit(f"total tidak cocok: {total_p}/{total_s}")
 
     con = connect(args.db)

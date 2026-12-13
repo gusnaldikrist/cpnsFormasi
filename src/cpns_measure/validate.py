@@ -12,8 +12,8 @@ from .config import REPO_ROOT
 from .schemas import aggregate_schema, estimate_schema, formation_schema
 from .store import connect, finish_run, start_run
 
-EXPECTED_PEMILIH = 570_546
-EXPECTED_SUBMIT = 191_426
+EXPECTED_PEMILIH = 886_583  # latest official snapshot 2026-12-08 09:30 WIB
+EXPECTED_SUBMIT = 359_451
 EXPECTED_QUOTA = 142_954  # latest snapshot 2026-12-11 (23 instansi incl. Kemendiktisaintek)
 
 
@@ -64,11 +64,11 @@ def main() -> None:
     check(
         "INV-03",
         """
-        SELECT abs(sum(value) - 570546) FROM official_aggregate
+        SELECT abs(sum(value) - 886583) FROM official_aggregate
         WHERE metric = 'pemilih_formasi' AND level='instansi'
           AND as_of_wib = (SELECT max(as_of_wib) FROM official_aggregate)
         """,
-        "total pemilih = 570546",
+        "total pemilih = 886583",
     )
     check(
         "INV-04",
@@ -117,7 +117,8 @@ def main() -> None:
         WHERE e.run_id = (SELECT run_id FROM estimate ORDER BY created_at DESC LIMIT 1)
           AND f.jumlah > 0 AND e.point > (
             SELECT sum(value) FROM official_aggregate a
-            WHERE a.instansi = f.instansi AND a.metric='pemilih_formasi' LIMIT 1
+            WHERE a.instansi = f.instansi AND a.metric='pemilih_formasi'
+              AND a.as_of_wib = (SELECT max(as_of_wib) FROM official_aggregate) LIMIT 1
         ) + 1
         """,
         "point <= total instansi",
@@ -131,7 +132,8 @@ def main() -> None:
           AND (ci_low > point OR point > ci_high OR ci_low < 0
                OR e.ci_high > (
                     SELECT sum(value) FROM official_aggregate a
-                    WHERE a.instansi = f.instansi AND a.metric='pemilih_formasi' LIMIT 1
+                    WHERE a.instansi = f.instansi AND a.metric='pemilih_formasi'
+                      AND a.as_of_wib = (SELECT max(as_of_wib) FROM official_aggregate) LIMIT 1
                ) + 1)
         """,
         "batas interval valid dan <= total instansi",
@@ -144,6 +146,7 @@ def main() -> None:
             FROM estimate e
             JOIN v_latest_formation f USING (formation_key)
             JOIN official_aggregate a ON a.instansi = f.instansi AND a.metric='pemilih_formasi'
+              AND a.as_of_wib = (SELECT max(as_of_wib) FROM official_aggregate)
             WHERE e.run_id = (SELECT run_id FROM estimate ORDER BY created_at DESC LIMIT 1)
             GROUP BY 1,2
         ) WHERE delta > 1.0
