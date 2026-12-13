@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from cpns_measure.capture_recapture import chapman
-from cpns_measure.estimate import instance_interval, build_weights
+from cpns_measure.estimate import instance_interval, build_weights, split_formations_by_aggregate_coverage
 import pandas as pd
 
 
@@ -62,3 +62,15 @@ def test_weights_are_positive() -> None:
     weights = build_weights(frame)
     assert (weights > 0).all()
     assert weights[1] > weights[0]
+
+
+def test_split_formations_by_aggregate_coverage_flags_uncovered_instansi() -> None:
+    frame = pd.DataFrame(
+        {
+            "instansi": ["Instansi A", "Instansi A", "Kementerian Pendidikan Tinggi, Sains, dan Teknologi"],
+            "jumlah": [1, 2, 3],
+        }
+    )
+    covered, skipped = split_formations_by_aggregate_coverage(frame, {"Instansi A"})
+    assert len(covered) == 2
+    assert skipped == ["Kementerian Pendidikan Tinggi, Sains, dan Teknologi"]

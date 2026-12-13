@@ -39,6 +39,21 @@ JENIS_WEIGHT = {
 }
 
 
+def split_formations_by_aggregate_coverage(
+    formations: pd.DataFrame, covered_instansi: set[str]
+) -> tuple[pd.DataFrame, list[str]]:
+    """Keep only instansi with an official aggregate; flag the rest explicitly.
+
+    Formations whose instansi has no official applicant total (e.g. an
+    agency captured after the aggregate snapshot) cannot be allocated
+    honestly, so they are excluded and reported instead of crashing or
+    being filled with invented numbers.
+    """
+    covered = formations[formations["instansi"].isin(covered_instansi)]
+    skipped = sorted(set(formations["instansi"].astype(str)) - set(covered_instansi))
+    return covered.copy(), skipped
+
+
 def instance_interval(n: int, q: int) -> tuple[float, float]:
     """Jeffreys Gamma-Poisson interval for a rate, scaled by quota."""
     if q <= 0:
@@ -193,6 +208,18 @@ def main() -> None:
     if int(instance["submit"].sum()) != 191_426:
         raise SystemExit("total submit tidak sama dengan rilis resmi")
 
+    covered_instansi = set(instance["instansi"].astype(str))
+    formations_all = formations
+    formations, skipped_instansi = split_formations_by_aggregate_coverage(formations, covered_instansi)
+    print(
+        json.dumps(
+            {
+                "instansi_without_aggregate": skipped_instansi,
+                "formations_without_aggregate": int(len(formations_all) - len(formations)),
+            }
+        )
+    )
+
     interval = instance.apply(lambda row: instance_interval(int(row["pemilih_formasi"]), int(row["jumlah"])), axis=1)
     instance["ratio"] = instance["pemilih_formasi"] / instance["jumlah"]
     instance["ratio_low"] = [pair[0] for pair in interval]
@@ -322,6 +349,8 @@ def main() -> None:
         "as_of_wib": args.as_of,
         "profile": f"{args.profile_education}/{args.profile_jenis}",
         "candidates": len(candidates),
+        "instansi_without_aggregate": skipped_instansi,
+        "formations_without_aggregate": int(len(formations_all) - len(formations)),
         "serial": statuses.count("serial"),
         "per_instansi": args.per_instansi,
         "national_ratio": 570_546 / int(formations["jumlah"].sum()),

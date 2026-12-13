@@ -14,7 +14,7 @@ from .store import connect, finish_run, start_run
 
 EXPECTED_PEMILIH = 570_546
 EXPECTED_SUBMIT = 191_426
-EXPECTED_QUOTA = 132_498
+EXPECTED_QUOTA = 142_954  # latest snapshot 2026-12-11 (23 instansi incl. Kemendiktisaintek)
 
 
 def record(con, run_id: str, test_id: str, passed: bool, observed: str, expected: str, detail: str = "") -> None:
@@ -53,13 +53,13 @@ def main() -> None:
     check(
         "INV-02",
         """
-        SELECT abs(sum(jumlah) - 132498) FROM formation_snapshot
+        SELECT abs(sum(jumlah) - 142954) FROM formation_snapshot
         WHERE snapshot_id = (
             SELECT snapshot_id FROM snapshot WHERE source_id='src_spf_public'
             ORDER BY captured_at DESC LIMIT 1
         )
         """,
-        "kuota = 132498",
+        "kuota = 142954",
     )
     check(
         "INV-03",
@@ -113,7 +113,7 @@ def main() -> None:
         "INV-08",
         """
         SELECT count(*) FROM estimate e
-        JOIN formation_snapshot f USING (formation_key)
+        JOIN v_latest_formation f USING (formation_key)
         WHERE e.run_id = (SELECT run_id FROM estimate ORDER BY created_at DESC LIMIT 1)
           AND f.jumlah > 0 AND e.point > (
             SELECT sum(value) FROM official_aggregate a
@@ -126,7 +126,7 @@ def main() -> None:
         "INV-09",
         """
         SELECT count(*) FROM estimate e
-        JOIN formation_snapshot f USING (formation_key)
+        JOIN v_latest_formation f USING (formation_key)
         WHERE e.run_id = (SELECT run_id FROM estimate ORDER BY created_at DESC LIMIT 1)
           AND (ci_low > point OR point > ci_high OR ci_low < 0
                OR e.ci_high > (
@@ -142,7 +142,7 @@ def main() -> None:
         SELECT count(*) FROM (
             SELECT e.run_id, f.instansi, abs(sum(e.point) - max(a.value)) delta
             FROM estimate e
-            JOIN formation_snapshot f USING (formation_key)
+            JOIN v_latest_formation f USING (formation_key)
             JOIN official_aggregate a ON a.instansi = f.instansi AND a.metric='pemilih_formasi'
             WHERE e.run_id = (SELECT run_id FROM estimate ORDER BY created_at DESC LIMIT 1)
             GROUP BY 1,2
@@ -192,7 +192,7 @@ def main() -> None:
         "INV-15",
         """
         SELECT count(*) FROM decision d
-        JOIN formation_snapshot f USING (formation_key)
+        JOIN v_latest_formation f USING (formation_key)
         WHERE d.run_id = (SELECT run_id FROM decision ORDER BY created_at DESC LIMIT 1)
           AND f.jumlah = 0
         """,
