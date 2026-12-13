@@ -1,22 +1,38 @@
 # cpnsFormasi
 
-Proyek dikembangkan menggunakan Antigravity dengan integrasi context multi-agent ke Obsidian.
+Pengukuran **jumlah pelamar per formasi CPNS 2026** yang dapat diaudit: estimand eksplisit, sumber mentah ber-hash, estimasi berinterval, invariant yang bisa gagal, dan jalur PPID paralel.
 
-## Struktur
-- `src/` — Source code aplikasi
-- `tests/` — File testing / unit test
-- `.agents/` — Konfigurasi aturan dan workflow agent
-- `AGENTS.md` — Konvensi & instruksi proyek untuk AI agent
+Bukan scraper angka tunggal. Data publik 2026 hanya memberi **agregat per instansi**; angka per formasi diisi dengan alokasi berinterval dan ditandai sebagai estimasi sampai ada respons server/daftar peserta.
 
-## Context & Log
-Dokumentasi PRD, Session Log, Decisions, dan Changelog tersimpan di Obsidian Vault:
-`~/vault/01-Projects/cpnsFormasi/`
+## Mulai
 
-- **Hub proyek**: `index.md` (BUKAN `spec.md`)
-- **Format logging kanonik**: `.agents/rules/vault-logging.md`
-- **Konvensi umum vault**: `~/vault/AGENTS.md`
+```bash
+make venv
+make demo
+```
 
-## Memulai
-1. Buka folder ini di IDE/agent.
-2. Baca `AGENTS.md` di repo ini dan `~/vault/AGENTS.md`.
-3. Lihat hub proyek di vault untuk spesifikasi & status.
+Hasil:
+
+- `data/estimates/decision_table.csv` — kandidat berinterval (bukan angka final)
+- `data/estimates/instance_ratio.csv` — rasio resmi per instansi + CI
+- `data/estimates/summary.json` — profil, jumlah kandidat, status
+- `data/cpns.duckdb` — fakta append-only
+
+## Dokumen
+
+- Indeks & status verifikasi: `docs/measurement/README.md`
+- Estimand: `docs/measurement/00-estimand.md`
+- Peta sumber: `docs/measurement/01-source-map.md`
+- Pipeline: `docs/measurement/02-pipeline.md`
+- Estimasi: `docs/measurement/03-estimation.md`
+- Validasi: `docs/measurement/04-validation.md`
+- Draf PPID: `artifacts/ppid/permintaan-informasi-ppid.md`
+- Keputusan: `docs/measurement/06-decision.md`
+
+## Batas
+
+Hanya agregat, tanpa PII. Hanya jalur publik dan sesi sah sendiri. Bila angka tidak dikirim ke klien: **tidak tersedia lewat jalur ini**, lalu pindah ke estimasi/PPID.
+
+## Konvensi
+
+Lihat `AGENTS.md` dan `~/vault/AGENTS.md`. Logging wajib ke vault setelah task.

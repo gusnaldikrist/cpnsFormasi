@@ -21,3 +21,12 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local only
+.secrets/
+.pytest_cache/
+*.egg-info/
+data/processed/
+data/cpns.duckdb
+data/skd/skd_hist.duckdb
+artifacts/*.log

@@ -1,0 +1,337 @@
+"""Interval estimates: instance ratios and formation-level allocation.
+
+No point estimate without an interval. Formation allocation is prior-driven
+until direct counts or participant lists exist; that is stated in every row.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+
+import duckdb
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+from .config import ESTIMATE_DIR, REPO_ROOT
+from .store import connect, finish_run, start_run
+
+PRIOR_VERSION = "allocation/1.0.0"
+EDUCATION_WEIGHT = [
+    ("SMA", 1.4),
+    ("SMK", 1.4),
+    ("D-III", 1.0),
+    ("D-IV", 1.0),
+    ("S-1", 1.0),
+    ("S-2", 0.7),
+    ("S-3", 0.5),
+    ("DOKTER", 0.8),
+]
+JENIS_WEIGHT = {
+    "UMUM": 1.0,
+    "PENYANDANG DISABILITAS": 0.35,
+    "PUTRA/PUTRI PAPUA": 0.25,
+    "CUMLAUDE": 0.5,
+}
+
+
+def instance_interval(n: int, q: int) -> tuple[float, float]:
+    """Jeffreys Gamma-Poisson interval for a rate, scaled by quota."""
+    if q <= 0:
+        return (math.nan, math.nan)
+    low = 0.0 if n == 0 else stats.gamma.ppf(0.025, n + 0.5, scale=1.0) / q
+    high = stats.gamma.ppf(0.975, n + 0.5, scale=1.0) / q
+    return float(low), float(high)
+
+
+def education_weight(text: str) -> float:
+    upper = (text or "").upper()
+    for token, weight in EDUCATION_WEIGHT:
+        if token in upper:
+            return weight
+    return 1.0
+
+
+def location_weight(text: str) -> float:
+    upper = (text or "").upper()
+    weight = 1.0
+    if "JAKARTA" in upper:
+        weight *= 1.25
+    if any(token in upper for token in ("KECAMATAN", "PUSKESMAS", "POSYANDU", "DESA")):
+        weight *= 0.85
+    return weight
+
+
+def build_weights(frame: pd.DataFrame) -> np.ndarray:
+    base = np.power(frame["jumlah"].to_numpy(dtype=float), 0.6)
+    jenis = frame["jenis_formasi"].str.upper().map(lambda value: JENIS_WEIGHT.get(value, 1.0)).to_numpy()
+    pendidikan = frame["nama_pendidikan"].map(education_weight).to_numpy()
+    lokasi = frame["lokasi_formasi"].map(location_weight).to_numpy()
+    weights = base * jenis * pendidikan * lokasi
+    weights[~np.isfinite(weights)] = 1.0
+    return np.clip(weights, 1e-9, None)
+
+
+def cell(value: object) -> str:
+    return str(value).replace("|", "\\|")
+
+
+def markdown_table(frame: pd.DataFrame, columns: list[str]) -> str:
+    lines = ["| " + " | ".join(columns) + " |", "|" + "|".join(["---"] * len(columns)) + "|"]
+    for row in frame[columns].itertuples(index=False):
+        lines.append("| " + " | ".join(cell(value) for value in row) + " |")
+    return "\n".join(lines)
+
+
+def render_markdown(summary: dict, instance: pd.DataFrame, candidates: pd.DataFrame) -> str:
+    loose = instance.head(8).copy()
+    tight = instance.tail(8).iloc[::-1].copy()
+    for frame in (loose, tight):
+        frame["ratio_ci"] = frame.apply(
+            lambda row: f"{row['ratio']:.2f} ({row['ratio_low']:.2f}–{row['ratio_high']:.2f})", axis=1
+        )
+    short = candidates.head(15).copy()
+    short["n_ci"] = short.apply(lambda row: f"{row['ci_low']:.0f}–{row['ci_high']:.0f}", axis=1)
+    short["ratio_ci"] = short.apply(
+        lambda row: f"{row['ratio_low']:.2f}–{row['ratio_high']:.2f}", axis=1
+    )
+
+    projection = ESTIMATE_DIR / "projection.json"
+    if projection.exists():
+        projected = json.loads(projection.read_text())
+        projection_block = "\n".join(
+            [
+                f"- Skenario linear: **{projected['scenario_low_linear']:,}**",
+                f"- Skenario eksponensial/cap: **{projected['scenario_mid']:,}**",
+            ]
+        )
+    else:
+        projection_block = "Belum dihitung; jalankan `make project`."
+
+    return f"""# Ringkasan hasil estimasi
+
+- Run: `{summary['run_id']}`
+- As-of: `{summary['as_of_wib']}` (fase pendaftaran)
+- Profil: `{summary['profile']}`
+- Metode: `{summary['method']}`
+- Rasio nasional (22 instansi): **{summary['national_ratio']:.2f}** pelamar/kursi
+- Kandidat shortlist: {summary['candidates']}; berstatus serial: {summary['serial']}
+
+> Angka per formasi adalah **alokasi prior**, bukan angka BKN per formasi. Semua baris wajib dibaca dengan interval.
+
+## Instansi paling longgar (resmi, 4 Des 2026 11.00 WIB)
+
+{markdown_table(loose, ['instansi', 'jumlah', 'pemilih_formasi', 'ratio_ci'])}
+
+## Instansi paling ketat
+
+{markdown_table(tight, ['instansi', 'jumlah', 'pemilih_formasi', 'ratio_ci'])}
+
+## Shortlist formasi ({summary['profile']}, maks. {summary['per_instansi']} per instansi)
+
+{markdown_table(short, ['rank_low', 'instansi', 'nama_jabatan', 'lokasi_formasi', 'kuota', 'n_ci', 'ratio_ci', 'status'])}
+
+## Proyeksi total nasional ke 21 Des 2026 23.59 WIB
+
+{projection_block}
+
+## Kondisi batal
+
+Snapshot >72 jam, lonjakan >2x median instansi, kuota/definisi berubah, invariant merah, formasi ditutup, atau kalibrasi gagal.
+"""
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--db", type=Path, default=REPO_ROOT / "data" / "cpns.duckdb")
+    parser.add_argument("--as-of", default="2026-12-04T11:00:00+07:00")
+    parser.add_argument("--profile-education", default="S-1")
+    parser.add_argument("--profile-jenis", default="UMUM")
+    parser.add_argument("--top", type=int, default=30)
+    parser.add_argument("--per-instansi", type=int, default=3, help="batasi kandidat per instansi agar tabel beragam")
+    parser.add_argument("--concentration", type=float, default=1.0, help="prior strength in units of instance total")
+    parser.add_argument("--seed", type=int, default=20261204)
+    parser.add_argument("--out", type=Path, default=ESTIMATE_DIR)
+    args = parser.parse_args()
+
+    con = connect(args.db)
+    formations = con.execute(
+        """
+        SELECT formation_key, instansi, nama_jabatan, lokasi_formasi,
+               jenis_formasi, nama_pendidikan, jumlah
+        FROM v_latest_formation
+        WHERE jumlah > 0
+        """
+    ).df()
+    if formations.empty:
+        raise SystemExit("tidak ada formasi; jalankan ingest dulu")
+
+    aggregates = con.execute(
+        """
+        SELECT instansi, metric, value
+        FROM official_aggregate
+        WHERE as_of_wib = ? AND level = 'instansi'
+        """,
+        [args.as_of],
+    ).df()
+    if aggregates.empty:
+        raise SystemExit(f"tidak ada agregat resmi pada {args.as_of}")
+    pivot = aggregates.pivot(index="instansi", columns="metric", values="value").reset_index()
+    if "pemilih_formasi" not in pivot or "submit" not in pivot:
+        raise SystemExit("agregat harus punya pemilih_formasi dan submit")
+
+    quotas = formations.groupby("instansi", as_index=False)["jumlah"].sum()
+    instance = pivot.merge(quotas, on="instansi", how="left", validate="one_to_one")
+    if instance["jumlah"].isna().any():
+        raise SystemExit(f"instansi tanpa kuota: {instance.loc[instance['jumlah'].isna(), 'instansi'].tolist()}")
+    if int(instance["pemilih_formasi"].sum()) != 570_546:
+        raise SystemExit("total pemilih tidak sama dengan rilis resmi")
+    if int(instance["submit"].sum()) != 191_426:
+        raise SystemExit("total submit tidak sama dengan rilis resmi")
+
+    interval = instance.apply(lambda row: instance_interval(int(row["pemilih_formasi"]), int(row["jumlah"])), axis=1)
+    instance["ratio"] = instance["pemilih_formasi"] / instance["jumlah"]
+    instance["ratio_low"] = [pair[0] for pair in interval]
+    instance["ratio_high"] = [pair[1] for pair in interval]
+    instance = instance.sort_values("ratio")
+    instance["rank"] = range(1, len(instance) + 1)
+
+    run_id = start_run(con, "estimate", args.as_of)
+    inputs = formations.sort_values("formation_key").to_csv(index=False) + args.as_of + str(args.concentration)
+    inputs_hash = hashlib.sha256(inputs.encode()).hexdigest()
+
+    estimates: list[dict] = []
+    for instansi, group in formations.groupby("instansi", sort=False):
+        total = int(instance.loc[instance["instansi"] == instansi, "pemilih_formasi"].iloc[0])
+        weights = build_weights(group)
+        alpha = args.concentration * total * weights / weights.sum()
+        alpha_total = alpha.sum()
+        point = total * alpha / alpha_total
+        low = total * stats.beta.ppf(0.025, alpha, alpha_total - alpha)
+        high = total * stats.beta.ppf(0.975, alpha, alpha_total - alpha)
+        low = np.minimum(low, point)
+        high = np.maximum(high, point)
+        for row, p, lo, hi in zip(group.itertuples(index=False), point, low, high):
+            estimates.append(
+                {
+                    "run_id": run_id,
+                    "formation_key": row.formation_key,
+                    "estimand": "pemilih_formasi",
+                    "as_of_wib": args.as_of,
+                    "point": float(p),
+                    "ci_low": float(lo),
+                    "ci_high": float(hi),
+                    "method": "allocation",
+                    "inputs_hash": inputs_hash,
+                    "prior_version": PRIOR_VERSION,
+                    "instansi": row.instansi,
+                    "nama_jabatan": row.nama_jabatan,
+                    "lokasi_formasi": row.lokasi_formasi,
+                    "jenis_formasi": row.jenis_formasi,
+                    "nama_pendidikan": row.nama_pendidikan,
+                    "kuota": int(row.jumlah),
+                }
+            )
+
+    estimates_frame = pd.DataFrame(estimates)
+    estimates_frame["ratio_point"] = estimates_frame["point"] / estimates_frame["kuota"]
+    estimates_frame["ratio_low"] = estimates_frame["ci_low"] / estimates_frame["kuota"]
+    estimates_frame["ratio_high"] = estimates_frame["ci_high"] / estimates_frame["kuota"]
+
+    con.executemany(
+        """
+        INSERT INTO estimate
+            (run_id, formation_key, estimand, as_of_wib, point, ci_low, ci_high,
+             method, inputs_hash, prior_version)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        estimates_frame[
+            [
+                "run_id",
+                "formation_key",
+                "estimand",
+                "as_of_wib",
+                "point",
+                "ci_low",
+                "ci_high",
+                "method",
+                "inputs_hash",
+                "prior_version",
+            ]
+        ].itertuples(index=False, name=None),
+    )
+
+    candidates = estimates_frame[
+        estimates_frame["jenis_formasi"].str.upper().str.contains(args.profile_jenis.upper(), regex=False)
+        & estimates_frame["nama_pendidikan"].str.upper().str.contains(args.profile_education.upper(), regex=False)
+    ].copy()
+    candidates = candidates.sort_values(["ratio_high", "kuota"], ascending=[True, False])
+    if args.per_instansi > 0:
+        candidates = candidates.groupby("instansi", sort=False, group_keys=False).head(args.per_instansi)
+    candidates = candidates.head(args.top).reset_index(drop=True)
+    candidates["rank_low"] = range(1, len(candidates) + 1)
+    floor_high = -math.inf
+    statuses: list[str] = []
+    for row in candidates.itertuples():
+        statuses.append("serial" if row.ratio_low < floor_high else "estimated")
+        floor_high = max(floor_high, row.ratio_high)
+    candidates["status"] = statuses
+    candidates["kill_condition"] = (
+        "snapshot >72 jam; lonjakan >2x median instansi; kuota/definisi berubah; invariant merah"
+    )
+
+    con.executemany(
+        """
+        INSERT INTO decision
+            (run_id, rank_low, formation_key, kuota, n_point, n_low, n_high,
+             ratio_point, ratio_low, ratio_high, method, status, as_of_wib, kill_condition)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        candidates[
+            [
+                "run_id",
+                "rank_low",
+                "formation_key",
+                "kuota",
+                "point",
+                "ci_low",
+                "ci_high",
+                "ratio_point",
+                "ratio_low",
+                "ratio_high",
+                "method",
+                "status",
+                "as_of_wib",
+                "kill_condition",
+            ]
+        ].itertuples(index=False, name=None),
+    )
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    instance.to_csv(args.out / "instance_ratio.csv", index=False)
+    candidates.to_csv(args.out / "decision_table.csv", index=False)
+    estimates_frame.drop(columns=["instansi", "nama_jabatan", "lokasi_formasi", "jenis_formasi", "nama_pendidikan", "kuota"]).to_csv(
+        args.out / "estimates_all.csv", index=False
+    )
+    summary = {
+        "run_id": run_id,
+        "as_of_wib": args.as_of,
+        "profile": f"{args.profile_education}/{args.profile_jenis}",
+        "candidates": len(candidates),
+        "serial": statuses.count("serial"),
+        "per_instansi": args.per_instansi,
+        "national_ratio": 570_546 / int(formations["jumlah"].sum()),
+        "method": "allocation (prior-driven); no direct formation counts",
+    }
+    (args.out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (args.out / "summary.md").write_text(render_markdown(summary, instance, candidates), encoding="utf-8")
+    finish_run(con, run_id, inputs_hash)
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()
