@@ -12,8 +12,8 @@ from .config import REPO_ROOT
 from .schemas import aggregate_schema, estimate_schema, formation_schema
 from .store import connect, finish_run, start_run
 
-EXPECTED_PEMILIH = 1_344_547  # latest official snapshot 2026-12-13 15:00 WIB
-EXPECTED_SUBMIT = 654_546
+EXPECTED_PEMILIH = 1_478_338  # latest official snapshot 2026-12-14 14:30 WIB
+EXPECTED_SUBMIT = 736_506
 EXPECTED_QUOTA = 142_954  # latest snapshot 2026-12-11 (23 instansi incl. Kemendiktisaintek)
 
 
@@ -64,11 +64,11 @@ def main() -> None:
     check(
         "INV-03",
         """
-        SELECT abs(sum(value) - 1344547) FROM official_aggregate
+        SELECT abs(sum(value) - 1478338) FROM official_aggregate
         WHERE metric = 'pemilih_formasi' AND level='instansi'
           AND as_of_wib = (SELECT max(as_of_wib) FROM official_aggregate)
         """,
-        "total pemilih = 1344547",
+        "total pemilih = 1478338",
     )
     check(
         "INV-04",
