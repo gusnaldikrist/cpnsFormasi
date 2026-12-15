@@ -22,11 +22,10 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Local only
+# Local only (output generate & artefak sesi — regeneratable via Makefile)
 .secrets/
 .pytest_cache/
 *.egg-info/
-data/processed/
-data/cpns.duckdb
-data/skd/skd_hist.duckdb
-artifacts/*.log
+data/
+artifacts/
+.scratch/
