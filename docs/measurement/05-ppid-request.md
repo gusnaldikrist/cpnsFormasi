@@ -35,6 +35,7 @@ API publik 2026 tidak mengirim jumlah pelamar per formasi. PPID adalah jalur sah
 ## 5.4 Status
 
 - **[V]** draf surat, alamat, kanal, dan dasar hukum tersusun.
+- **[V]** draf surat PPID Kemendagri (benchmark SKD 2024; kanal `ppid@kemendagri.co`, portal lama mati) di `artifacts/ppid/permintaan-informasi-ppid-kemendagri.md`.
 - **[A]** pengiriman, nomor registrasi, dan balasan belum ada.
 - **[U]** kemungkinan BKN membuka data per formasi sebelum 21 Desember 2026.
 
