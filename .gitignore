@@ -28,4 +28,6 @@ Thumbs.db
 *.egg-info/
 data/
 artifacts/
-.scratch/
+.scratch/**
+!.scratch/skd-prediction/
+!.scratch/skd-prediction/*.py
