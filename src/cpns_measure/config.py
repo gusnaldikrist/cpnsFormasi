@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import re
@@ -16,6 +17,18 @@ PROCESSED_DIR = REPO_ROOT / "data" / "processed"
 REFERENCE_DIR = REPO_ROOT / "data" / "reference"
 ESTIMATE_DIR = REPO_ROOT / "data" / "estimates"
 ARTIFACT_DIR = REPO_ROOT / "artifacts"
+
+EXPECTED_QUOTA = 142_954
+EARLY_OFFICIAL_POINTS: tuple[tuple[str, int], ...] = (
+    ("2026-11-30T12:43:00+07:00", 217_300),
+    ("2026-12-01T09:49:00+07:00", 297_061),
+)
+FALLBACK_LATEST_OFFICIAL: dict[str, object] = {
+    "as_of_wib": "2026-12-18T09:00:00+07:00",
+    "expected_rows": 23,
+    "total_pemilih": 2_190_524,
+    "total_submit": 1_329_711,
+}
 
 API_BASE = "https://api-rekrutmen.bkn.go.id"
 EVENT_URL = f"{API_BASE}/portal/api/event"
@@ -92,3 +105,49 @@ def read_jsonl(path: Path) -> list[dict]:
         return []
     with path.open(encoding="utf-8") as handle:
         return [json.loads(line) for line in handle if line.strip()]
+
+
+def load_official_snapshot_series(reference_dir: Path | None = None) -> list[dict[str, object]]:
+    """Read official per-instance CSV snapshots ordered chronologically."""
+    directory = reference_dir or REFERENCE_DIR
+    if not directory.exists():
+        return []
+    series: list[dict[str, object]] = []
+    for path in sorted(directory.glob("official_instance_*.csv")):
+        with path.open(encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        if not rows:
+            continue
+        series.append(
+            {
+                "csv_path": path,
+                "as_of_wib": rows[0]["as_of_wib"],
+                "expected_rows": len(rows),
+                "total_pemilih": sum(int(row["pemilih_formasi"]) for row in rows),
+                "total_submit": sum(int(row["submit"]) for row in rows),
+            }
+        )
+    series.sort(key=lambda item: str(item["as_of_wib"]))
+    return series
+
+
+def latest_official_snapshot(reference_dir: Path | None = None) -> dict[str, object]:
+    """Return metadata & totals for the latest official BKN snapshot."""
+    series = load_official_snapshot_series(reference_dir)
+    if series:
+        return series[-1]
+    return dict(FALLBACK_LATEST_OFFICIAL)
+
+
+def official_growth_points(reference_dir: Path | None = None) -> list[tuple[str, int]]:
+    """Combine early national totals with CSV-backed official snapshots."""
+    series = load_official_snapshot_series(reference_dir)
+    if not series:
+        return [
+            *EARLY_OFFICIAL_POINTS,
+            (str(FALLBACK_LATEST_OFFICIAL["as_of_wib"]), int(FALLBACK_LATEST_OFFICIAL["total_pemilih"])),
+        ]
+    return [
+        *EARLY_OFFICIAL_POINTS,
+        *((str(item["as_of_wib"]), int(item["total_pemilih"])) for item in series),
+    ]

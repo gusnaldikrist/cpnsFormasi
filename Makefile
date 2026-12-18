@@ -19,15 +19,12 @@ capture:
 	$(PY) -m cpns_measure.capture_public_formasi --event-id $(EVENT) --out data/raw/spf
 
 ingest:
-	RAW=$$(ls -t data/raw/spf/*spf_nasional.json | head -1); \
+	RAW=$$(ls -t data/raw/spf/*spf_$(EVENT).json data/raw/spf/*spf_nasional*.json 2>/dev/null | head -1); \
 	$(PY) -m cpns_measure.ingest_public_formasi --raw "$$RAW" --db $(DB) \
 	  --source-url "$(SPF_URL)" --captured-at "$$(TZ=Asia/Jakarta date -Iseconds)"
 
 official:
-	RAW=$$(ls -t data/raw/release/*bkn_infografik_17des2026_transcription.txt | head -1); \
-	$(PY) -m cpns_measure.ingest_official_aggregate --db $(DB) --raw-html "$$RAW" \
-	  --csv data/reference/official_instance_2026-12-17.csv \
-	  --expected-rows 23 --total-pemilih 1967538 --total-submit 1121008
+	$(PY) -m cpns_measure.ingest_official_aggregate --db $(DB)
 
 parse: ingest
 

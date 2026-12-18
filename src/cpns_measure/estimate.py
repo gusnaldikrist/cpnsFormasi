@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from .config import ESTIMATE_DIR, REPO_ROOT
+from .config import ESTIMATE_DIR, REPO_ROOT, latest_official_snapshot
 from .store import connect, finish_run, start_run
 
 PRIOR_VERSION = "allocation/1.0.0"
@@ -161,11 +161,12 @@ Snapshot >72 jam, lonjakan >2x median instansi, kuota/definisi berubah, invarian
 
 
 def main() -> None:
+    latest = latest_official_snapshot()
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", type=Path, default=REPO_ROOT / "data" / "cpns.duckdb")
-    parser.add_argument("--as-of", default="2026-12-17T08:00:00+07:00")
-    parser.add_argument("--expected-pemilih", type=int, default=1_967_538)
-    parser.add_argument("--expected-submit", type=int, default=1_121_008)
+    parser.add_argument("--as-of", default=str(latest["as_of_wib"]))
+    parser.add_argument("--expected-pemilih", type=int, default=int(latest["total_pemilih"]))
+    parser.add_argument("--expected-submit", type=int, default=int(latest["total_submit"]))
     parser.add_argument("--profile-education", default="S-1")
     parser.add_argument("--profile-jenis", default="UMUM")
     parser.add_argument("--top", type=int, default=30)

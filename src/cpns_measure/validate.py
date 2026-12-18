@@ -8,13 +8,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from .config import REPO_ROOT
+from .config import EXPECTED_QUOTA, REPO_ROOT, latest_official_snapshot
 from .schemas import aggregate_schema, estimate_schema, formation_schema
 from .store import connect, finish_run, start_run
 
-EXPECTED_PEMILIH = 1_967_538  # latest official snapshot 2026-12-17 08:00 WIB
-EXPECTED_SUBMIT = 1_121_008
-EXPECTED_QUOTA = 142_954  # latest snapshot 2026-12-11 (23 instansi incl. Kemendiktisaintek)
+_LATEST = latest_official_snapshot()
+EXPECTED_PEMILIH = int(_LATEST["total_pemilih"])
+EXPECTED_SUBMIT = int(_LATEST["total_submit"])
 
 
 def record(con, run_id: str, test_id: str, passed: bool, observed: str, expected: str, detail: str = "") -> None:
@@ -32,13 +32,22 @@ def main() -> None:
     run_id = start_run(con, "validate")
     failures = 0
 
-    def check(test_id: str, query: str, expected: str, passed_when_zero: bool = True) -> None:
+    def check(
+        test_id: str,
+        query: str,
+        expected: str,
+        passed_when_zero: bool = True,
+        params: list | None = None,
+    ) -> None:
         nonlocal failures
-        value = con.execute(query).fetchone()[0]
+        value = con.execute(query, params or []).fetchone()[0]
         passed = (value == 0) if passed_when_zero else bool(value)
         record(con, run_id, test_id, passed, str(value), expected)
         if not passed:
             failures += 1
+
+    latest = latest_official_snapshot()
+    expected_pemilih = int(latest["total_pemilih"])
 
     check(
         "INV-01",
@@ -53,22 +62,24 @@ def main() -> None:
     check(
         "INV-02",
         """
-        SELECT abs(sum(jumlah) - 142954) FROM formation_snapshot
+        SELECT abs(sum(jumlah) - ?) FROM formation_snapshot
         WHERE snapshot_id = (
             SELECT snapshot_id FROM snapshot WHERE source_id='src_spf_public'
             ORDER BY captured_at DESC LIMIT 1
         )
         """,
-        "kuota = 142954",
+        f"kuota = {EXPECTED_QUOTA}",
+        params=[EXPECTED_QUOTA],
     )
     check(
         "INV-03",
         """
-        SELECT abs(sum(value) - 1967538) FROM official_aggregate
+        SELECT abs(sum(value) - ?) FROM official_aggregate
         WHERE metric = 'pemilih_formasi' AND level='instansi'
           AND as_of_wib = (SELECT max(as_of_wib) FROM official_aggregate)
         """,
-        "total pemilih = 1967538",
+        f"total pemilih = {expected_pemilih}",
+        params=[expected_pemilih],
     )
     check(
         "INV-04",

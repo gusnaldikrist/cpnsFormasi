@@ -93,7 +93,7 @@ def main() -> None:
     placeholders = ",".join("?" for _ in columns)
     sql = f"INSERT INTO formation_snapshot ({','.join(columns)}) VALUES ({placeholders})"
 
-    inserted = 0
+    rows: list[list[object]] = []
     for row in data:
         try:
             key = formation_key(
@@ -103,8 +103,7 @@ def main() -> None:
                 row["jenis_formasi"],
                 row.get("nama_pendidikan") or "",
             )
-            con.execute(
-                sql,
+            rows.append(
                 [
                     snapshot_id,
                     row["id"],
@@ -125,11 +124,19 @@ def main() -> None:
                     digest,
                     "httpx-get",
                     PARSER_VERSION,
-                ],
+                ]
             )
-            inserted += 1
         except Exception as exc:  # noqa: BLE001 - report row context
             raise SystemExit(f"gagal baris {row.get('id')}: {exc}") from exc
+
+    con.execute("BEGIN TRANSACTION")
+    try:
+        con.executemany(sql, rows)
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
+    inserted = len(rows)
 
     inputs_hash = hashlib.sha256(f"{digest}:{PARSER_VERSION}".encode()).hexdigest()
     finish_run(con, run_id, inputs_hash)

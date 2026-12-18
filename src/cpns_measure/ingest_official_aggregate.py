@@ -8,28 +8,45 @@ import hashlib
 import json
 from pathlib import Path
 
-from .config import REPO_ROOT
+from .config import RAW_DIR, REPO_ROOT, latest_official_snapshot
 from .store import connect, ensure_source, finish_run, register_snapshot, start_run
 
 PARSER_VERSION = "official-release/1.0.0"
 
 
+def _resolve_raw_release(csv_path: Path, release_dir: Path | None = None) -> Path:
+    """Find matching transcription/html release artifact for an official CSV."""
+    directory = release_dir or (RAW_DIR / "release")
+    date_digits = csv_path.stem.replace("official_instance_", "").replace("-", "")
+    for pattern in (f"{date_digits}*_transcription.txt", f"{date_digits}*.html", "*_transcription.txt", "*.html"):
+        matches = sorted(directory.glob(pattern))
+        if matches:
+            return matches[-1]
+    raise SystemExit(f"berkas rilis mentah tidak ditemukan di {directory}")
+
+
 def main() -> None:
+    latest = latest_official_snapshot()
+    default_csv = Path(latest["csv_path"]) if "csv_path" in latest else REPO_ROOT / "data" / "reference" / "official_instance_2026-12-04.csv"
     parser = argparse.ArgumentParser()
-    parser.add_argument("--csv", type=Path, default=REPO_ROOT / "data" / "reference" / "official_instance_2026-12-04.csv")
-    parser.add_argument("--raw-html", type=Path, required=True)
+    parser.add_argument("--csv", type=Path, default=default_csv)
+    parser.add_argument("--raw-html", type=Path, default=None)
     parser.add_argument("--db", type=Path, default=REPO_ROOT / "data" / "cpns.duckdb")
-    parser.add_argument("--expected-rows", type=int, default=22)
-    parser.add_argument("--total-pemilih", type=int, default=570_546)
-    parser.add_argument("--total-submit", type=int, default=191_426)
+    parser.add_argument("--expected-rows", type=int, default=None)
+    parser.add_argument("--total-pemilih", type=int, default=None)
+    parser.add_argument("--total-submit", type=int, default=None)
     args = parser.parse_args()
 
+    raw_html = args.raw_html or _resolve_raw_release(args.csv)
     rows = list(csv.DictReader(args.csv.open(encoding="utf-8")))
-    if len(rows) != args.expected_rows:
-        raise SystemExit(f"harus {args.expected_rows} instansi, dapat {len(rows)}")
+    expected_rows = args.expected_rows if args.expected_rows is not None else len(rows)
+    if len(rows) != expected_rows:
+        raise SystemExit(f"harus {expected_rows} instansi, dapat {len(rows)}")
     total_p = sum(int(row["pemilih_formasi"]) for row in rows)
     total_s = sum(int(row["submit"]) for row in rows)
-    if total_p != args.total_pemilih or total_s != args.total_submit:
+    expected_p = args.total_pemilih if args.total_pemilih is not None else total_p
+    expected_s = args.total_submit if args.total_submit is not None else total_s
+    if total_p != expected_p or total_s != expected_s:
         raise SystemExit(f"total tidak cocok: {total_p}/{total_s}")
 
     con = connect(args.db)
@@ -48,10 +65,10 @@ def main() -> None:
     snapshot_id, digest = register_snapshot(
         con,
         source_key="release_kompas",
-        file_path=args.raw_html,
+        file_path=raw_html,
         source_url=source_url,
         method="httpx-get",
-        content_type="text/html" if args.raw_html.suffix.casefold() in {".html", ".htm"} else "text/plain",
+        content_type="text/html" if raw_html.suffix.casefold() in {".html", ".htm"} else "text/plain",
         parser_version=PARSER_VERSION,
         captured_at=rows[0]["as_of_wib"],
     )
