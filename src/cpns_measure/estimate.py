@@ -163,9 +163,9 @@ Snapshot >72 jam, lonjakan >2x median instansi, kuota/definisi berubah, invarian
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", type=Path, default=REPO_ROOT / "data" / "cpns.duckdb")
-    parser.add_argument("--as-of", default="2026-12-14T14:30:00+07:00")
-    parser.add_argument("--expected-pemilih", type=int, default=1_478_338)
-    parser.add_argument("--expected-submit", type=int, default=736_506)
+    parser.add_argument("--as-of", default="2026-12-17T08:00:00+07:00")
+    parser.add_argument("--expected-pemilih", type=int, default=1_967_538)
+    parser.add_argument("--expected-submit", type=int, default=1_121_008)
     parser.add_argument("--profile-education", default="S-1")
     parser.add_argument("--profile-jenis", default="UMUM")
     parser.add_argument("--top", type=int, default=30)

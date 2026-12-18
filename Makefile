@@ -24,10 +24,10 @@ ingest:
 	  --source-url "$(SPF_URL)" --captured-at "$$(TZ=Asia/Jakarta date -Iseconds)"
 
 official:
-	RAW=$$(ls -t data/raw/release/*bkn_infografik_14des2026_transcription.txt | head -1); \
+	RAW=$$(ls -t data/raw/release/*bkn_infografik_17des2026_transcription.txt | head -1); \
 	$(PY) -m cpns_measure.ingest_official_aggregate --db $(DB) --raw-html "$$RAW" \
-	  --csv data/reference/official_instance_2026-12-14.csv \
-	  --expected-rows 23 --total-pemilih 1478338 --total-submit 736506
+	  --csv data/reference/official_instance_2026-12-17.csv \
+	  --expected-rows 23 --total-pemilih 1967538 --total-submit 1121008
 
 parse: ingest
 
