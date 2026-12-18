@@ -112,6 +112,7 @@ Lihat `.agents/workflows/new-feature.md` — ringkas: brainstorm/klarifikasi →
 
 | Tujuan | Lokasi |
 |:---|:---|
+| Konteks cepat tanpa baca codebase | `docs/AGENT_CONTEXT.md` |
 | Konvensi umum vault | `~/vault/AGENTS.md` |
 | Home & status vault | `~/vault/Welcome.md`, `~/vault/dashboard.md` |
 | Hub proyek ini (vault) | `~/vault/01-Projects/cpnsFormasi/index.md` |
