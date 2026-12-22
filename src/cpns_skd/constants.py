@@ -21,6 +21,7 @@ DEFAULT_TARGET_CSV = (
 )
 DEFAULT_MEASURE_DB = REPO_ROOT / "data" / "cpns.duckdb"
 DEFAULT_ESTIMATES_CSV = REPO_ROOT / "data" / "estimates" / "estimates_all.csv"
+DEFAULT_ESTIMATES_EXT2026_CSV = REPO_ROOT / "data" / "estimates_ext2026" / "estimates_all.csv"
 DEFAULT_PROJECTION_JSON = REPO_ROOT / "data" / "estimates" / "projection.json"
 DEFAULT_PREDICTIONS_2026 = SKD_DATA_DIR / "predictions_2026.csv"
 DEFAULT_JOIN_AUDIT_JSON = SKD_DATA_DIR / "join_coverage.json"
@@ -35,7 +36,21 @@ DEFAULT_PERSONAL_STD = {"twk": 12.0, "tiu": 14.0, "tkp": 16.0}
 
 SCENARIO_BASE = "Base/Linear"
 SCENARIO_STRESS = "Stress/High"
+SCENARIO_STRESS_CARRYOVER_EMP = "Stress+CarryOver(emp)"
+SCENARIO_STRESS_CARRYOVER_15 = "Stress+CarryOver(15%)"
 SCENARIO_FINAL_BKN = "FinalBKN"
+
+# Historical carry-over stress rates for the two-component competitor mixture.
+CARRYOVER_STRESS_RATES = (0.15,)
+DEFAULT_CARRYOVER_STRESS_RATE = 0.15
+# Documented fallback only for pure scenario builders/tests; the real pipeline
+# recomputes this from the 2024 corpus via load_carryover_rate().
+FALLBACK_EMPIRICAL_CARRYOVER_RATE_2024 = 0.011144735175306487
+
+# Break-even surge multiplier safety threshold (personal pass probability).
+M_STAR_SAFETY_THRESHOLD = 0.90
+M_STAR_FLOOR = 1.0
+M_STAR_CAP = 10.0
 
 DEFAULT_SCORE_GRID = (380, 400, 420, 440, 460)
 BASELINE_SCENARIO = "historical2024_baseline"

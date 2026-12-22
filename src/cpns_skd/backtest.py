@@ -18,6 +18,13 @@ import numpy as np
 import pandas as pd
 
 from .constants import PG_FLOOR, PG_TKP, PG_TIU, PG_TWK, SCORE_CEILING
+from .fast_backtest import (
+    FastBacktestContext,
+    FastPooledScores,
+    SufficientFoldFitter,
+    simulate_backtest_row_fast,
+    target_parameter_row_fast,
+)
 from .model_eb import (
     DEFAULT_TAU,
     aggregate_hygiene,
@@ -164,6 +171,8 @@ def _predict_heldout(
                 "instansi": held["instansi"],
                 "jabatan": held["jabatan_formasi"],
                 "nama_pendidikan": held["pendidikan_syarat"],
+                "lokasi_formasi": held.get("lokasi_formasi", ""),
+                "kota_kab_formasi": held.get("kota_kab_formasi"),
             }
         ]
     )
@@ -176,7 +185,7 @@ def _predict_heldout(
                 "formation_key": key,
                 "instansi": held["instansi"],
                 "jabatan": held["jabatan_formasi"],
-                "lokasi_formasi": "",
+                "lokasi_formasi": held.get("lokasi_formasi", ""),
                 "nama_pendidikan": held["pendidikan_syarat"],
                 "kuota": int(obs_row["kuota"]),
                 "scenario": "backtest",
@@ -229,6 +238,76 @@ def _predict_heldout(
     return record
 
 
+def _predict_heldout_fast(
+    model: Any,
+    held: pd.Series,
+    obs_row: pd.Series,
+    key: str,
+    context: FastBacktestContext,
+    *,
+    seed: int,
+    removed_sorted: np.ndarray,
+) -> dict[str, Any]:
+    """Fast equivalent of ``_predict_heldout`` for one held-out formation."""
+    param = target_parameter_row_fast(
+        model,
+        target_uuid=key,
+        instansi=held["instansi"],
+        jabatan=held["jabatan_formasi"],
+        nama_pendidikan=held["pendidikan_syarat"],
+        lokasi_formasi=held.get("lokasi_formasi", ""),
+        kota_kab_formasi=held.get("kota_kab_formasi"),
+    )
+    kuota = int(obs_row["kuota"])
+    result = simulate_backtest_row_fast(
+        kuota=kuota,
+        n_input=int(obs_row["n_input"]),
+        params=param,
+        tau_year=context.tau_year,
+        delta_year=0.0,
+        score_family=context.score_family,
+        skew_alpha=context.skew_alpha,
+        n_iterations=context.n_iterations,
+        seed=seed,
+        thresholds=BRIER_THRESHOLDS,
+    )
+    expected_m = float(obs_row["n_input"]) * context.p_hadir * context.p_pg
+    if expected_m <= 3 * kuota or context.pooled_scores.total_n - len(removed_sorted) <= 0:
+        ratio_pred = float(PG_FLOOR)
+    else:
+        uniform = (expected_m - 3 * kuota + 1) / expected_m
+        quantile = context.pooled_scores.quantile_with_removed(float(np.clip(uniform, 0.0, 1.0)), removed_sorted)
+        ratio_pred = (
+            float(np.clip(quantile, PG_FLOOR, SCORE_CEILING)) if quantile is not None else float(PG_FLOOR)
+        )
+    c_obs = float(obs_row["c_obs_uncond"]) if "c_obs_uncond" in obs_row.index else float(obs_row["c_obs"])
+    record: dict[str, Any] = {
+        "protocol": context.protocol,
+        "score_family": context.score_family,
+        "formation_key": key,
+        "instansi": held["instansi"],
+        "job_family": str(param["job_family"]),
+        "breadth": str(param["breadth"]),
+        "evidence_tier": str(param["evidence_tier"]),
+        "kuota": kuota,
+        "n_input": int(obs_row["n_input"]),
+        "m_pg_all": int(obs_row["m_pg_all"]),
+        "c_obs": c_obs,
+        "mu": float(param["mu"]),
+        "crps_model": crps_empirical(result["cutoff_samples"], c_obs),
+        "base_median_pred": context.global_median,
+        "base_ratio_pred": ratio_pred,
+        "crps_base_median": abs(c_obs - context.global_median),
+        "crps_base_ratio": abs(c_obs - ratio_pred),
+    }
+    quantile_names = ("cutoff_p05", "cutoff_p10", "cutoff_p50", "cutoff_p75", "cutoff_p80", "cutoff_p90", "cutoff_p95")
+    for name, value in zip(quantile_names, result["quantiles"]):
+        record[name] = float(value)
+    for threshold in BRIER_THRESHOLDS:
+        record[f"p_lolos_{threshold}"] = float(result["pass_probs"][threshold])
+    return record
+
+
 def run_lofo_backtest(
     per_formation: pd.DataFrame,
     pg_scores: dict[str, np.ndarray],
@@ -241,7 +320,10 @@ def run_lofo_backtest(
     seed: int = 20261213,
     max_formations: int | None = None,
     eval_filter: str = "competitive",
+    engine: str = "fast",
 ) -> pd.DataFrame:
+    if engine not in ("fast", "reference"):
+        raise ValueError("engine must be 'fast' or 'reference'")
     if eval_filter == "ex_ante":
         selected = obs.loc[obs["ex_ante_competitive"]].sort_values("formation_key")
     elif eval_filter == "all":
@@ -252,22 +334,63 @@ def run_lofo_backtest(
         selected = selected.head(max_formations)
     per_by_key = per_formation.set_index("formation_key")
     obs_by_key = obs.set_index("formation_key")
-    records: list[dict[str, Any]] = []
+    if engine == "reference":
+        records: list[dict[str, Any]] = []
+        for index, key in enumerate(selected["formation_key"].astype(str)):
+            train_per = per_formation[per_formation["formation_key"] != key]
+            train_scores = {k: v for k, v in pg_scores.items() if k != key}
+            model = fit_from_aggregates(
+                train_per, train_scores, _audit_for(train_per), tau_year=tau_year, estimate_skew=False
+            )
+            train_obs = obs_by_key.drop(index=key).reset_index()
+            records.append(
+                _predict_heldout(
+                    model, per_by_key.loc[key], obs_by_key.loc[key], train_per, train_scores, train_obs,
+                    protocol="LOFO", score_family=score_family, skew_alpha=skew_alpha,
+                    tau_year=tau_year, n_iterations=n_iterations, seed=seed + index,
+                )
+            )
+        return pd.DataFrame(records)
+
+    fitter = SufficientFoldFitter(per_formation, pg_scores, _audit_for(per_formation))
+    pooled_scores = FastPooledScores(pg_scores)
+    competitive_obs = obs.loc[obs["competitive"] & obs["c_obs"].notna(), ["formation_key", "c_obs"]]
+    comp_keys = competitive_obs["formation_key"].astype(str).to_numpy()
+    comp_values = competitive_obs["c_obs"].astype(float).to_numpy()
+    total_peserta = float(per_formation["n_peserta_2024"].sum())
+    total_hadir = float(per_formation["n_hadir_2024"].sum())
+    total_pg = float(per_formation["n_pg_2024"].sum())
+    fast_records: list[dict[str, Any]] = []
     for index, key in enumerate(selected["formation_key"].astype(str)):
-        train_per = per_formation[per_formation["formation_key"] != key]
-        train_scores = {k: v for k, v in pg_scores.items() if k != key}
-        model = fit_from_aggregates(
-            train_per, train_scores, _audit_for(train_per), tau_year=tau_year, estimate_skew=False
+        held = per_by_key.loc[key]
+        obs_row = obs_by_key.loc[key]
+        model = fitter.fit([key], tau_year=tau_year, estimate_skew=False)
+        comp_values_without = comp_values[comp_keys != key]
+        global_median = float(np.median(comp_values_without)) if len(comp_values_without) else float(PG_FLOOR)
+        peserta = total_peserta - float(held["n_peserta_2024"])
+        hadir = total_hadir - float(held["n_hadir_2024"])
+        pg = total_pg - float(held["n_pg_2024"])
+        p_hadir = hadir / peserta if peserta > 0 else 0.0
+        p_pg = pg / hadir if hadir > 0 else 0.0
+        removed_sorted = pooled_scores._removed_sorted({key})
+        context = FastBacktestContext(
+            protocol="LOFO",
+            score_family=score_family,
+            skew_alpha=skew_alpha,
+            tau_year=tau_year,
+            n_iterations=n_iterations,
+            global_median=global_median,
+            p_hadir=p_hadir,
+            p_pg=p_pg,
+            pooled_scores=pooled_scores,
         )
-        train_obs = obs_by_key.drop(index=key).reset_index()
-        records.append(
-            _predict_heldout(
-                model, per_by_key.loc[key], obs_by_key.loc[key], train_per, train_scores, train_obs,
-                protocol="LOFO", score_family=score_family, skew_alpha=skew_alpha,
-                tau_year=tau_year, n_iterations=n_iterations, seed=seed + index,
+        fast_records.append(
+            _predict_heldout_fast(
+                model, held, obs_row, key, context,
+                seed=seed + index, removed_sorted=removed_sorted,
             )
         )
-    return pd.DataFrame(records)
+    return pd.DataFrame(fast_records)
 
 
 def run_loio_backtest(
@@ -280,10 +403,12 @@ def run_loio_backtest(
     n_iterations: int = 2000,
     seed: int = 20261213,
     eval_filter: str = "competitive",
+    engine: str = "fast",
 ) -> pd.DataFrame:
+    if engine not in ("fast", "reference"):
+        raise ValueError("engine must be 'fast' or 'reference'")
     per_by_key = per_formation.set_index("formation_key")
     obs_by_key = obs.set_index("formation_key")
-    records: list[dict[str, Any]] = []
     agencies = sorted(per_formation["instansi"].astype(str).unique())
     if eval_filter == "ex_ante":
         eval_pool = obs.loc[obs["ex_ante_competitive"], "formation_key"].astype(str)
@@ -291,31 +416,80 @@ def run_loio_backtest(
         eval_pool = obs["formation_key"].astype(str)
     else:
         eval_pool = obs.loc[obs["competitive"], "formation_key"].astype(str)
+
+    if engine == "reference":
+        records: list[dict[str, Any]] = []
+        for agency_index, agency in enumerate(agencies):
+            train_per = per_formation[per_formation["instansi"].astype(str) != agency]
+            train_keys = set(train_per["formation_key"].astype(str))
+            train_scores = {k: v for k, v in pg_scores.items() if k in train_keys}
+            train_obs = obs[obs["formation_key"].isin(train_keys)]
+            held_keys = [
+                key
+                for key in eval_pool
+                if str(per_by_key.loc[key, "instansi"]) == agency
+            ]
+            for family in families:
+                model = fit_from_aggregates(
+                    train_per, train_scores, _audit_for(train_per), tau_year=tau_year,
+                    estimate_skew=(family == "skew"),
+                )
+                for index, key in enumerate(held_keys):
+                    records.append(
+                        _predict_heldout(
+                            model, per_by_key.loc[key], obs_by_key.loc[key], train_per, train_scores, train_obs,
+                            protocol="LOIO", score_family=family, skew_alpha=float(model.skew_alpha),
+                            tau_year=tau_year, n_iterations=n_iterations,
+                            seed=seed + 100_000 * agency_index + index,
+                        )
+                    )
+        return pd.DataFrame(records)
+
+    fitter = SufficientFoldFitter(per_formation, pg_scores, _audit_for(per_formation))
+    pooled_scores = FastPooledScores(pg_scores)
+    fast_records: list[dict[str, Any]] = []
     for agency_index, agency in enumerate(agencies):
         train_per = per_formation[per_formation["instansi"].astype(str) != agency]
-        train_keys = set(train_per["formation_key"].astype(str))
-        train_scores = {k: v for k, v in pg_scores.items() if k in train_keys}
-        train_obs = obs[obs["formation_key"].isin(train_keys)]
         held_keys = [
-            key
-            for key in eval_pool
-            if str(per_by_key.loc[key, "instansi"]) == agency
+            key for key in eval_pool if str(per_by_key.loc[key, "instansi"]) == agency
         ]
+        exclude_keys = set(per_formation.loc[per_formation["instansi"].astype(str) == agency, "formation_key"].astype(str))
+        train_mask = ~per_formation["formation_key"].astype(str).isin(exclude_keys)
+        train_peserta = float(per_formation.loc[train_mask, "n_peserta_2024"].sum())
+        train_hadir = float(per_formation.loc[train_mask, "n_hadir_2024"].sum())
+        train_pg = float(per_formation.loc[train_mask, "n_pg_2024"].sum())
+        p_hadir = train_hadir / train_peserta if train_peserta > 0 else 0.0
+        p_pg = train_pg / train_hadir if train_hadir > 0 else 0.0
+        train_obs = obs[obs["formation_key"].astype(str).isin(set(train_per["formation_key"].astype(str)))]
+        competitive_obs = train_obs.loc[train_obs["competitive"], "c_obs"].dropna()
+        global_median = (
+            float(np.median(competitive_obs)) if len(competitive_obs) else float(PG_FLOOR)
+        )
+        removed_sorted = pooled_scores._removed_sorted(exclude_keys)
         for family in families:
-            model = fit_from_aggregates(
-                train_per, train_scores, _audit_for(train_per), tau_year=tau_year,
-                estimate_skew=(family == "skew"),
+            model = fitter.fit(
+                exclude_keys, tau_year=tau_year, estimate_skew=(family == "skew")
+            )
+            context = FastBacktestContext(
+                protocol="LOIO",
+                score_family=family,
+                skew_alpha=float(model.skew_alpha),
+                tau_year=tau_year,
+                n_iterations=n_iterations,
+                global_median=global_median,
+                p_hadir=p_hadir,
+                p_pg=p_pg,
+                pooled_scores=pooled_scores,
             )
             for index, key in enumerate(held_keys):
-                records.append(
-                    _predict_heldout(
-                        model, per_by_key.loc[key], obs_by_key.loc[key], train_per, train_scores, train_obs,
-                        protocol="LOIO", score_family=family, skew_alpha=float(model.skew_alpha),
-                        tau_year=tau_year, n_iterations=n_iterations,
+                fast_records.append(
+                    _predict_heldout_fast(
+                        model, per_by_key.loc[key], obs_by_key.loc[key], key, context,
                         seed=seed + 100_000 * agency_index + index,
+                        removed_sorted=removed_sorted,
                     )
                 )
-    return pd.DataFrame(records)
+    return pd.DataFrame(fast_records)
 
 
 def summarize_records(records: pd.DataFrame) -> dict[str, Any]:

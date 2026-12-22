@@ -18,23 +18,13 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import numpy as np
 import pandas as pd
 
-from .constants import (
-    DEFAULT_SKD_DB,
-    DEFAULT_TARGET_CSV,
-    PG_FLOOR,
-    PG_TKP,
-    PG_TIU,
-    PG_TWK,
-    SCORE_CEILING,
-)
+from .constants import DEFAULT_SKD_DB, DEFAULT_TARGET_CSV
 from .model_eb import (
     DEFAULT_TAU,
     classify_breadth,
@@ -43,6 +33,11 @@ from .model_eb import (
     target_parameters,
 )
 from .shortlist import detect_allocation_risk
+from .simulate import (
+    load_carryover_pools,
+    load_carryover_rate,
+    simulate_mixture_cutoff,
+)
 from .targets import load_target_csv
 
 DEFAULT_STRESS_MD = DEFAULT_SKD_DB.with_name("stress_test_itb.md")
@@ -111,131 +106,6 @@ def gravity_allocate_pool(
     frame["gravity_share"] = shares
     frame["n_allocated"] = shares * float(n_pool)
     return frame
-
-
-@dataclass
-class MixtureResult:
-    n_total: int
-    kuota: int
-    pi_reuse: float
-    cutoff_p50: float
-    cutoff_p80: float
-    cutoff_p90: float
-    p_lolos_fixed: float
-    expected_m_reuse: float
-    expected_m_fresh: float
-
-
-def simulate_mixture_cutoff(
-    *,
-    n_total: int,
-    kuota: int,
-    mu_fresh: float,
-    sigma_fresh: float,
-    p_hadir: float,
-    p_pg_fresh: float,
-    pi_reuse: float,
-    carryover_scores: np.ndarray,
-    fixed_score: float = 440.0,
-    tau_year: float = DEFAULT_TAU,
-    delta_year: float = 0.0,
-    n_iterations: int = 5_000,
-    seed: int = 20261213,
-) -> MixtureResult:
-    """Exact two-component Monte Carlo simulation (fresh 2026 + carry-over 2024).
-
-    Carry-over veterans clear attendance (1.0) and PG (1.0) deterministically
-    and are unaffected by 2026 exam difficulty shift ``delta_t``. Fresh 2026
-    test-takers pass attendance/PG binomially and shift by ``delta_t ~ N(0, tau_year^2)``.
-    Exact cutoff quantiles are obtained via order-statistic partitioning on
-    the combined competitor draw per iteration; pass probability at ``fixed_score``
-    is P(cutoff <= fixed_score).
-    """
-    if kuota < 1:
-        raise ValueError("kuota must be >= 1")
-    if n_total < 0:
-        raise ValueError("n_total must be >= 0")
-    if not 0.0 <= pi_reuse <= 1.0:
-        raise ValueError("pi_reuse must be within [0, 1]")
-    co_pool = np.asarray(carryover_scores, dtype=float)
-    co_pool = co_pool[np.isfinite(co_pool)]
-    if len(co_pool) == 0:
-        raise ValueError("carryover_scores cannot be empty")
-
-    rng = np.random.default_rng(seed)
-    n_reuse_draws = rng.binomial(n_total, pi_reuse, size=n_iterations)
-    n_fresh_draws = n_total - n_reuse_draws
-    h_fresh = rng.binomial(n_fresh_draws, np.clip(p_hadir, 0.0, 1.0))
-    m_fresh = rng.binomial(h_fresh, np.clip(p_pg_fresh, 0.0, 1.0))
-    m_total = n_reuse_draws + m_fresh
-    delta_t = (
-        rng.normal(delta_year, tau_year, size=n_iterations)
-        if tau_year > 0
-        else np.full(n_iterations, delta_year, dtype=float)
-    )
-
-    slots = 3 * kuota
-    cutoffs = np.full(n_iterations, float(PG_FLOOR), dtype=float)
-    for i in range(n_iterations):
-        m_i = int(m_total[i])
-        if m_i <= slots:
-            continue
-        nr = int(n_reuse_draws[i])
-        mf = int(m_fresh[i])
-        parts: list[np.ndarray] = []
-        if nr > 0:
-            parts.append(co_pool[rng.integers(0, len(co_pool), size=nr)])
-        if mf > 0:
-            fresh_scores = rng.normal(mu_fresh + delta_t[i], sigma_fresh, size=mf)
-            parts.append(np.clip(fresh_scores, PG_FLOOR, SCORE_CEILING))
-        combined = parts[0] if len(parts) == 1 else np.concatenate(parts)
-        kth_idx = m_i - slots
-        cutoffs[i] = float(np.partition(combined, kth_idx)[kth_idx])
-
-    q50, q80, q90 = np.quantile(cutoffs, [0.50, 0.80, 0.90], method="linear")
-    return MixtureResult(
-        n_total=int(n_total),
-        kuota=int(kuota),
-        pi_reuse=float(pi_reuse),
-        cutoff_p50=float(q50),
-        cutoff_p80=float(q80),
-        cutoff_p90=float(q90),
-        p_lolos_fixed=float(np.mean(cutoffs <= fixed_score)),
-        expected_m_reuse=float(np.mean(n_reuse_draws)),
-        expected_m_fresh=float(np.mean(m_fresh)),
-    )
-
-
-def load_carryover_pools(skd_db: Path) -> dict[str, np.ndarray]:
-    """Load empirical 2023 carry-over (in 2024 cycle) and 2024 high-tail (>=400 P/L) pools."""
-    con = duckdb.connect(str(skd_db), read_only=True)
-    try:
-        df = con.execute(
-            """
-            SELECT p.tahun_skd, p.total, p.keterangan
-            FROM skd_hist_peserta_anon p
-            JOIN skd_hist_formasi f ON f.file_sha256 = p.file_sha256 AND f.formasi_id = p.formasi_id
-            JOIN skd_source_file s ON s.file_sha256 = p.file_sha256
-            WHERE s.periode_seleksi = 2024
-              AND UPPER(f.jenis_formasi) = 'UMUM'
-              AND UPPER(f.jenjang_pendidikan) LIKE '%S-1%'
-              AND p.twk >= ? AND p.tiu >= ? AND p.tkp >= ? AND p.total >= ?
-            """,
-            [PG_TWK, PG_TIU, PG_TKP, PG_FLOOR],
-        ).df()
-    finally:
-        con.close()
-    co_empirical = df.loc[df["tahun_skd"] == 2023, "total"].to_numpy(dtype=float)
-    elite_tail = df.loc[
-        (df["tahun_skd"] == 2024)
-        & df["keterangan"].astype(str).str.contains("P/L", na=False)
-        & (df["total"] >= 400),
-        "total",
-    ].to_numpy(dtype=float)
-    return {
-        "empirical_2023": co_empirical,
-        "elite_veteran_400plus": elite_tail,
-    }
 
 
 def find_breakeven_n(
@@ -399,6 +269,7 @@ def main() -> None:
         "tau_year": args.tau,
         "n_pustakawan_formations_2026": int(len(pust)),
         "total_pustakawan_kuota_2026": int(pust["kuota"].sum()),
+        "carryover_rate": load_carryover_rate(args.skd_db),
         "carryover_pool_stats": {
             name: {
                 "n": int(len(arr)),

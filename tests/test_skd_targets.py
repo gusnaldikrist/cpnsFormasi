@@ -28,8 +28,15 @@ HEADER = [
 ]
 
 
-def target_row(uuid: str, *, instansi: str = "Kementerian Keuangan", jenis: str = "UMUM", exact: str = "Ya") -> list[object]:
-    return [instansi, "Pustakawan Ahli Pertama", jenis, 2, "Unit X", "S-1 ILMU PERPUSTAKAAN", exact, uuid]
+def target_row(
+    uuid: str,
+    *,
+    instansi: str = "Kementerian Keuangan",
+    jenis: str = "UMUM",
+    exact: str = "Ya",
+    pendidikan: str = "S-1 ILMU PERPUSTAKAAN",
+) -> list[object]:
+    return [instansi, "Pustakawan Ahli Pertama", jenis, 2, "Unit X", pendidikan, exact, uuid]
 
 
 def write_targets(path: Path, rows: list[list[object]]) -> Path:
@@ -72,10 +79,14 @@ def test_loader_filters_exact_umum_and_separates_serumpun(tmp_path: Path) -> Non
         tmp_path / "targets.csv",
         [
             target_row("u1"),
-            target_row("u2"),
-            target_row("u3", exact="Tidak (serumpun)"),
+            target_row(
+                "u2",
+                exact="Tidak (serumpun)",
+                pendidikan="S-1 PERPUSTAKAAN ; S-1 PERPUSTAKAAN DAN SAINS INFORMASI",
+            ),
+            target_row("u3", exact="Tidak (serumpun)", pendidikan="S-1 KEARSIPAN"),
             target_row("u4", jenis="PENYANDANG DISABILITAS"),
-            target_row("u5", jenis="PUTRA/PUTRI PAPUA", exact="Tidak (serumpun)"),
+            target_row("u5", jenis="PUTRA/PUTRI PAPUA", exact="Tidak (serumpun)", pendidikan="S-1 KEARSIPAN"),
         ],
     )
     targets, serumpun, audit = load_target_csv(path)
@@ -107,9 +118,20 @@ def test_join_accounting_and_scenario_scaling() -> None:
     assert audit["flagged_by_reason"] == {"uuid_not_in_formation_snapshot": 1}
     assert per_target[2]["status"] == "flagged"
     scaled = rows[(rows["target_uuid"] == "ua")].sort_values("scenario")
-    assert scaled["n_point"].tolist() == [20.0, 30.0]
-    assert scaled["n_low"].tolist() == [16.0, 24.0]
-    assert scaled["n_high"].tolist() == [24.0, 36.0]
+    assert set(scaled["scenario"]) == {
+        "Base/Linear",
+        "Stress/High",
+        "Stress+CarryOver(emp)",
+        "Stress+CarryOver(15%)",
+    }
+    assert sorted(set(scaled["n_point"].tolist())) == [20.0, 30.0]
+    stress = scaled[scaled["scenario"] == "Stress/High"].iloc[0]
+    carryover = scaled[scaled["scenario"].str.startswith("Stress+CarryOver")]
+    assert (carryover["n_point"].to_numpy() == stress["n_point"]).all()
+    assert (carryover["n_low"].to_numpy() == stress["n_low"]).all()
+    assert (carryover["n_high"].to_numpy() == stress["n_high"]).all()
+    assert set(np.round(carryover["pi_reuse"], 6)) == {0.011145, 0.15}
+    assert set(scaled.loc[scaled["scenario"] == "Stress/High", "pi_reuse"]) == {0.0}
 
 
 def test_flag_reason_distinguishes_missing_estimate() -> None:

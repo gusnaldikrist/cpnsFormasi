@@ -14,6 +14,7 @@ import argparse
 import json
 import re
 import warnings
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,9 @@ import numpy as np
 import pandas as pd
 
 from .constants import (
+    DEFAULT_CARRYOVER_STRESS_RATE,
     DEFAULT_ESTIMATES_CSV,
+    DEFAULT_ESTIMATES_EXT2026_CSV,
     DEFAULT_MEASURE_DB,
     DEFAULT_JOIN_AUDIT_JSON,
     DEFAULT_JOIN_AUDIT_MD,
@@ -31,6 +34,8 @@ from .constants import (
     DEFAULT_PROJECTION_JSON,
     DEFAULT_SKD_DB,
     DEFAULT_TARGET_CSV,
+    FALLBACK_EMPIRICAL_CARRYOVER_RATE_2024,
+    M_STAR_SAFETY_THRESHOLD,
     PG_FLOOR,
     PG_TKP,
     PG_TIU,
@@ -38,6 +43,8 @@ from .constants import (
     SCENARIO_BASE,
     SCENARIO_FINAL_BKN,
     SCENARIO_STRESS,
+    SCENARIO_STRESS_CARRYOVER_15,
+    SCENARIO_STRESS_CARRYOVER_EMP,
 )
 
 TARGET_COLUMNS = {
@@ -56,6 +63,26 @@ def canonical_instansi(name: Any) -> str:
     return re.sub(r"\s+", " ", str(name or "").replace(",", " ")).strip().casefold()
 
 
+_S1_TOKEN_PATTERN = re.compile(r"(?<![A-Z0-9])S-?1(?![0-9])")
+
+
+def has_s1_library_nomenclature(qualification: Any) -> bool:
+    """Return True when any S-1 qualification token is a library-science nomenclature variant.
+
+    Treats S-1 Perpustakaan, S-1 Ilmu Perpustakaan, S-1 Perpustakaan dan Sains
+    Informasi, S-1 Ilmu Informasi dan Perpustakaan, S-1 Keperpustakaan, etc. as
+    equivalent to S-1 Ilmu Perpustakaan.
+    """
+    text = str(qualification or "").upper()
+    if "PERPUSTAKAAN" not in text:
+        return False
+    for raw_token in re.split(r"[;|,]", text):
+        token = raw_token.strip()
+        if "PERPUSTAKAAN" in token and _S1_TOKEN_PATTERN.search(token):
+            return True
+    return False
+
+
 def evidence_tier_for(instansi: str, corpus_instansi: set[str]) -> str:
     # Single source of truth in model_eb (incl. Kemendikbudristek predecessor alias).
     from .model_eb import evidence_tier_for as _evidence_tier_for
@@ -64,7 +91,7 @@ def evidence_tier_for(instansi: str, corpus_instansi: set[str]) -> str:
 
 
 def load_target_csv(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any]]:
-    """Load targets (UMUM + Exact Ya) and UMUM serumpun rows from the SSCASN export."""
+    """Load UMUM S-1 Ilmu Perpustakaan (incl. equivalent S-1 Perpustakaan nomenclature) targets."""
     if not path.exists():
         raise ValueError(f"target CSV not found: {path}")
     raw = pd.read_csv(path, dtype=str, keep_default_na=False)
@@ -89,7 +116,10 @@ def load_target_csv(path: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, A
         raise ValueError("duplicate target UUID in target CSV")
 
     is_umum = frame["jenis_formasi"] == "UMUM"
-    is_exact = frame["exact_flag"].str.casefold() == "ya"
+    is_exact = (
+        (frame["exact_flag"].str.casefold() == "ya")
+        | frame["nama_pendidikan"].map(has_s1_library_nomenclature)
+    )
     targets = frame[is_umum & is_exact].copy()
     targets["cohort"] = "exact"
     serumpun = frame[is_umum & ~is_exact].copy()
@@ -144,6 +174,7 @@ def load_estimates(path: Path) -> dict[str, dict[str, Any]]:
             "ci_low": float(record["ci_low"]),
             "ci_high": float(record["ci_high"]),
             "as_of_wib": str(record.get("as_of_wib", "")),
+            "prior_version": str(record.get("prior_version", "")),
         }
     return estimates
 
@@ -261,10 +292,20 @@ def build_scenarios(
     *,
     overrides_by_key: dict[str, dict[str, float]] | None = None,
     overrides_by_uuid: dict[str, dict[str, float]] | None = None,
+    carryover_rates: Mapping[str, float] | None = None,
 ) -> tuple[pd.DataFrame, dict[str, Any], list[dict[str, Any]]]:
-    """Expand matched targets into Base/Stress scenario rows (or FinalBKN overrides)."""
+    """Expand matched targets into Base/Stress/CarryOver scenario rows (or FinalBKN)."""
     overrides_by_key = overrides_by_key or {}
     overrides_by_uuid = overrides_by_uuid or {}
+    if carryover_rates is None:
+        carryover_rates = {
+            SCENARIO_STRESS_CARRYOVER_EMP: FALLBACK_EMPIRICAL_CARRYOVER_RATE_2024,
+            SCENARIO_STRESS_CARRYOVER_15: DEFAULT_CARRYOVER_STRESS_RATE,
+        }
+    carryover_rates = {str(name): float(rate) for name, rate in carryover_rates.items()}
+    for name, rate in carryover_rates.items():
+        if not 0.0 <= rate <= 1.0:
+            raise ValueError(f"carryover rate for {name} must be within [0, 1]")
     rows: list[dict[str, Any]] = []
     per_target: list[dict[str, Any]] = []
     used_override_keys: set[str] = set()
@@ -300,6 +341,7 @@ def build_scenarios(
                     "n_point": override["n_point"],
                     "n_low": override["n_low"],
                     "n_high": override["n_high"],
+                    "pi_reuse": 0.0,
                     "estimate_as_of": "",
                 }
             )
@@ -319,6 +361,20 @@ def build_scenarios(
                         "n_point": estimate["point"] * factor,
                         "n_low": estimate["ci_low"] * factor,
                         "n_high": estimate["ci_high"] * factor,
+                        "pi_reuse": 0.0,
+                        "estimate_as_of": estimate["as_of_wib"],
+                    }
+                )
+            stress_factor = factors[SCENARIO_STRESS]
+            for scenario, rate in carryover_rates.items():
+                rows.append(
+                    {
+                        **base_row,
+                        "scenario": scenario,
+                        "n_point": estimate["point"] * stress_factor,
+                        "n_low": estimate["ci_low"] * stress_factor,
+                        "n_high": estimate["ci_high"] * stress_factor,
+                        "pi_reuse": float(rate),
                         "estimate_as_of": estimate["as_of_wib"],
                     }
                 )
@@ -337,6 +393,7 @@ def build_scenarios(
         "overrides_unmatched_keys": sorted(set(overrides_by_key) - used_override_keys),
         "overrides_unmatched_uuids": sorted(set(overrides_by_uuid) - used_override_uuids),
         "factors": factors,
+        "carryover_rates": carryover_rates,
     }
     for row in per_target:
         if row["status"] == "flagged":
@@ -367,6 +424,11 @@ def render_audit_markdown(loader_audit: dict[str, Any], build_audit: dict[str, A
         f"- Baris skenario prediksi: {build_audit['n_scenario_rows']}",
         f"- Faktor Base/Linear: {build_audit['factors'][SCENARIO_BASE]:.4f}x; "
         f"Stress/High: {build_audit['factors'][SCENARIO_STRESS]:.4f}x",
+        f"- Skenario carry-over: "
+        + (", ".join(
+            f"{name} (pi_reuse={rate:.4f})"
+            for name, rate in build_audit.get("carryover_rates", {}).items()
+        ) or "-"),
         f"- Flagged per alasan: {build_audit['flagged_by_reason'] or '-'}",
         f"- Override tak terpakai (key): {build_audit['overrides_unmatched_keys'] or '-'}",
         f"- Override tak terpakai (uuid): {build_audit['overrides_unmatched_uuids'] or '-'}",
@@ -388,14 +450,26 @@ def render_audit_markdown(loader_audit: dict[str, Any], build_audit: dict[str, A
 
 
 def main() -> None:
+    from .breakeven import compute_breakeven_surge_multiplier
     from .model_eb import fit_eb_model, load_training_frames, target_parameters
-    from .simulate import simulate_eb_cutoffs
+    from .simulate import load_carryover_pools, load_carryover_rate, simulate_eb_cutoffs
 
     parser = argparse.ArgumentParser(description="2026 SKD target bridge and multi-scenario cutoff prediction")
     parser.add_argument("--target-csv", type=Path, default=DEFAULT_TARGET_CSV)
     parser.add_argument("--measure-db", type=Path, default=DEFAULT_MEASURE_DB)
-    parser.add_argument("--estimates-csv", type=Path, default=DEFAULT_ESTIMATES_CSV)
+    parser.add_argument("--estimates-csv", type=Path, default=None)
     parser.add_argument("--projection-json", type=Path, default=DEFAULT_PROJECTION_JSON)
+    parser.add_argument(
+        "--allocation-track",
+        choices=("official", "ext2026"),
+        default="official",
+        help="official BKN-only estimates or strictly separated experimental 3.0.0-ext2026",
+    )
+    parser.add_argument(
+        "--allow-experimental-dual-track",
+        action="store_true",
+        help="required for allocation/3.0.0-ext2026; outputs must use separate non-default paths",
+    )
     parser.add_argument("--skd-db", type=Path, default=DEFAULT_SKD_DB)
     parser.add_argument("--override-csv", type=Path, default=None, help="defaults to data/skd/actual_applicants_override.csv when present")
     parser.add_argument("--out", type=Path, default=DEFAULT_PREDICTIONS_2026)
@@ -406,9 +480,28 @@ def main() -> None:
     parser.add_argument("--no-personal", action="store_true", help="force grid-only mode even if a personal config exists")
     parser.add_argument("--tau", type=float, default=15.0, help="cross-year difficulty shift sd (points)")
     parser.add_argument("--delta-year", type=float, default=0.0, help="empirical cross-year score drift mean (points)")
+    parser.add_argument(
+        "--carryover-pool",
+        choices=("empirical_2023", "elite_veteran_400plus"),
+        default="empirical_2023",
+        help="empirical carry-over score pool for Stress+CarryOver scenarios",
+    )
+    parser.add_argument(
+        "--m-star-iterations",
+        type=int,
+        default=None,
+        help="Monte Carlo iterations per M* evaluation (defaults to --n-iterations)",
+    )
+    parser.add_argument("--m-star-threshold", type=float, default=M_STAR_SAFETY_THRESHOLD, help="pass-probability safety threshold for M*")
     parser.add_argument("--n-iterations", type=int, default=10_000)
     parser.add_argument("--seed", type=int, default=20261213)
     args = parser.parse_args()
+    if args.estimates_csv is None:
+        args.estimates_csv = (
+            DEFAULT_ESTIMATES_EXT2026_CSV
+            if args.allocation_track == "ext2026"
+            else DEFAULT_ESTIMATES_CSV
+        )
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -417,6 +510,21 @@ def main() -> None:
         targets = pd.concat([targets, serumpun], ignore_index=True)
     key_map = load_formation_key_map(args.measure_db)
     estimates = load_estimates(args.estimates_csv)
+    prior_versions = sorted(
+        {entry.get("prior_version", "") for entry in estimates.values() if entry.get("prior_version")}
+    )
+    experimental_estimates = any("3.0.0-ext2026" in version for version in prior_versions)
+    if args.allocation_track == "ext2026" or experimental_estimates:
+        if not args.allow_experimental_dual_track:
+            raise SystemExit(
+                "experimental allocation/3.0.0-ext2026 requires --allow-experimental-dual-track"
+            )
+        if args.out.resolve() == DEFAULT_PREDICTIONS_2026.resolve():
+            raise SystemExit("experimental dual-track predictions must use a separate --out path")
+        if args.audit_json.resolve() == DEFAULT_JOIN_AUDIT_JSON.resolve():
+            raise SystemExit("experimental dual-track audit must use a separate --audit-json path")
+        if args.audit_md.resolve() == DEFAULT_JOIN_AUDIT_MD.resolve():
+            raise SystemExit("experimental dual-track audit must use a separate --audit-md path")
     factors, projection_meta = load_projection_factors(args.projection_json)
     override_path = args.override_csv if args.override_csv is not None else (
         DEFAULT_OVERRIDE_CSV if DEFAULT_OVERRIDE_CSV.exists() else None
@@ -424,10 +532,21 @@ def main() -> None:
     overrides_by_key, overrides_by_uuid = load_overrides(override_path)
     train_formations, train_participants = load_training_frames(args.skd_db)
     model = fit_eb_model(train_formations, train_participants, tau_year=args.tau)
+    carryover_summary = load_carryover_rate(args.skd_db)
+    carryover_rates = {
+        SCENARIO_STRESS_CARRYOVER_EMP: float(carryover_summary["pi_reuse"]),
+        SCENARIO_STRESS_CARRYOVER_15: DEFAULT_CARRYOVER_STRESS_RATE,
+    }
+    carryover_pools = load_carryover_pools(args.skd_db)
+    carryover_pool = np.asarray(carryover_pools[args.carryover_pool], dtype=float)
+    carryover_pool = carryover_pool[np.isfinite(carryover_pool)]
+    if len(carryover_pool) == 0:
+        raise ValueError(f"carry-over score pool {args.carryover_pool} is empty")
 
     scenario_rows, build_audit, per_target = build_scenarios(
         targets, key_map, estimates, factors, model.corpus_instansi,
         overrides_by_key=overrides_by_key, overrides_by_uuid=overrides_by_uuid,
+        carryover_rates=carryover_rates,
     )
     params = target_parameters(model, targets)
 
@@ -446,14 +565,17 @@ def main() -> None:
         elif DEFAULT_PERSONAL_CONFIG.exists():
             personal_path = DEFAULT_PERSONAL_CONFIG
     personal_summary: dict[str, Any] | None = None
+    personal_distribution = None
     cutoff_samples: dict[str, Any] = {}
     predictions = simulate_eb_cutoffs(
         scenario_rows, params, tau_year=args.tau, delta_year=args.delta_year,
+        carryover_scores=carryover_pool,
         n_iterations=args.n_iterations, seed=args.seed,
         cutoff_samples=cutoff_samples if personal_path is not None else None,
     )
     if personal_path is not None:
         distribution = load_personal_config(personal_path)
+        personal_distribution = distribution
         personal_rng = np.random.default_rng(args.seed + 999983)
         personal_draws = draw_personal_scores(distribution, personal_rng, args.n_iterations)
         risks = distribution.pg_risk()
@@ -479,6 +601,57 @@ def main() -> None:
         predictions["risiko_pg_tkp"] = risks["tkp"]
         personal_summary = {"config": str(personal_path), **distribution.summary()}
 
+    # Deterministic break-even surge multiplier M* above the Stress/FinalBKN baseline.
+    reference_score = 420
+    m_star_iterations = int(args.m_star_iterations) if args.m_star_iterations is not None else int(args.n_iterations)
+    m_star_fixed_score = float(reference_score)
+    m_star_benchmark = "personal" if personal_distribution is not None else f"@{reference_score}"
+    baseline_prob_col = "p_lolos_personal" if personal_distribution is not None else f"p_lolos_{reference_score}"
+
+    def _select_baseline_rows(frame: pd.DataFrame) -> pd.DataFrame:
+        candidates = frame[frame["scenario"].isin([SCENARIO_STRESS, SCENARIO_FINAL_BKN])].copy()
+        candidates["_priority"] = (candidates["scenario"] == SCENARIO_FINAL_BKN).astype(int)
+        return candidates.sort_values(["target_uuid", "_priority"], kind="mergesort").drop_duplicates(
+            "target_uuid", keep="first"
+        )
+
+    baseline_prob_by_uuid = (
+        _select_baseline_rows(predictions).set_index("target_uuid")[baseline_prob_col].to_dict()
+    )
+    baseline_rows = _select_baseline_rows(scenario_rows)
+    params_by_uuid = params.set_index("target_uuid")
+    m_star_map: dict[str, dict[str, Any]] = {}
+    for baseline in baseline_rows.itertuples(index=False):
+        baseline_record = baseline._asdict()
+        uuid = str(baseline_record["target_uuid"])
+        m_star_map[uuid] = compute_breakeven_surge_multiplier(
+            baseline_record,
+            params_by_uuid.loc[uuid],
+            personal_distribution=personal_distribution,
+            fixed_score=m_star_fixed_score,
+            baseline_pass_probability=float(baseline_prob_by_uuid[uuid]),
+            tau_year=args.tau,
+            delta_year=args.delta_year,
+            n_iterations=m_star_iterations,
+            seed=args.seed,
+            threshold=args.m_star_threshold,
+        )
+    predictions["m_star"] = predictions["target_uuid"].map(
+        lambda value: m_star_map.get(str(value), {}).get("m_star", np.nan)
+    )
+    predictions["m_star_status"] = predictions["target_uuid"].map(
+        lambda value: m_star_map.get(str(value), {}).get("m_star_status", "")
+    )
+    predictions["m_star_pass_probability"] = predictions["target_uuid"].map(
+        lambda value: m_star_map.get(str(value), {}).get("m_star_pass_probability", np.nan)
+    )
+    predictions["m_star_benchmark"] = m_star_benchmark
+    m_star_values = [entry["m_star"] for entry in m_star_map.values()]
+    m_star_statuses: dict[str, int] = {}
+    for entry in m_star_map.values():
+        status = str(entry["m_star_status"])
+        m_star_statuses[status] = m_star_statuses.get(status, 0) + 1
+
     audit = {
         **loader_audit,
         "total_targets_in_scope": build_audit["total_targets"],
@@ -493,8 +666,27 @@ def main() -> None:
         "include_serumpun": bool(args.include_serumpun),
         "projection": projection_meta,
         "factors": factors,
+        "estimates_prior_versions": sorted(
+            {entry.get("prior_version", "") for entry in estimates.values() if entry.get("prior_version")}
+        ),
         "model": model.summary(),
         "personal": personal_summary,
+        "carryover": carryover_summary,
+        "carryover_pool": {
+            "name": args.carryover_pool,
+            "n_scores": int(len(carryover_pool)),
+            "median": float(np.median(carryover_pool)),
+            "p90": float(np.percentile(carryover_pool, 90)),
+        },
+        "m_star": {
+            "threshold": float(args.m_star_threshold),
+            "iterations": int(m_star_iterations),
+            "benchmark": m_star_benchmark,
+            "status_counts": m_star_statuses,
+            "median": float(np.median(m_star_values)) if m_star_values else None,
+            "min": float(np.min(m_star_values)) if m_star_values else None,
+            "max": float(np.max(m_star_values)) if m_star_values else None,
+        },
         "n_pooled_pg_scores": int(model.training_counts.get("n_pg_scores_2024", 0)),
         "per_target": per_target,
     }
@@ -515,6 +707,9 @@ def main() -> None:
                 "n_flagged": build_audit["n_flagged"],
                 "n_scenario_rows": build_audit["n_scenario_rows"],
                 "factors": factors,
+                "carryover_rates": carryover_rates,
+                "m_star_median": float(np.median(m_star_values)) if m_star_values else None,
+                "m_star_status_counts": m_star_statuses,
                 "tau_year": args.tau,
                 "personal_mode": personal_summary is not None,
                 "mu0": model.mu0,

@@ -242,9 +242,19 @@ def test_tier_a_uses_agency_counts_tier_b_uses_prior_predictive() -> None:
         ]
     )
     params = target_parameters(model, targets).set_index("target_uuid")
-    # Tier A: prior (6,4) + agency-family counts (90 succ / 100 hadir).
-    assert params.loc["a", "pg_alpha"] == 96.0
-    assert params.loc["a", "pg_beta"] == 14.0
+    # Tier A predictive Beta keeps the posterior MEAN from agency counts but
+    # retains formation-level predictive uncertainty instead of collapsing to
+    # the total agency participant count (old posterior concentration=110).
+    expected_pg_mean = (6.0 + 90.0) / (6.0 + 4.0 + 100.0)
+    assert params.loc["a", "pg_alpha"] / (
+        params.loc["a", "pg_alpha"] + params.loc["a", "pg_beta"]
+    ) == pytest.approx(expected_pg_mean)
+    assert 4.0 < params.loc["a", "pg_alpha"] + params.loc["a", "pg_beta"] < 20.0
+    expected_hadir_mean = (9.0 + 95.0) / (9.0 + 1.0 + 100.0)
+    assert params.loc["a", "hadir_alpha"] / (
+        params.loc["a", "hadir_alpha"] + params.loc["a", "hadir_beta"]
+    ) == pytest.approx(expected_hadir_mean)
+    assert params.loc["a", "hadir_alpha"] + params.loc["a", "hadir_beta"] < 20.0
     # Tier B same family: prior predictive only, NOT the family aggregate.
     assert params.loc["b", "pg_alpha"] == 6.0
     assert params.loc["b", "pg_beta"] == 4.0
@@ -275,9 +285,13 @@ def test_kemendikbudristek_predecessor_alias_for_successor_agencies() -> None:
     assert params.loc["dasmen", "evidence_tier"] == "Tier A"
     # Predecessor agency effect (+7) inherited by both successors.
     assert params.loc["saintek", "mu"] == pytest.approx(385 + 7 - 8 - 3)
-    # Agency-family posterior via predecessor aggregates: prior (6,4) + (80,100 succ/total).
-    assert params.loc["saintek", "pg_alpha"] == 86.0
-    assert params.loc["saintek", "pg_beta"] == 24.0
+    # Agency-family predictive Beta: posterior mean from (80,100) counts,
+    # concentration stays formation-level (non-collapsed).
+    expected_pg_mean = (6.0 + 80.0) / (6.0 + 4.0 + 100.0)
+    assert params.loc["saintek", "pg_alpha"] / (
+        params.loc["saintek", "pg_alpha"] + params.loc["saintek", "pg_beta"]
+    ) == pytest.approx(expected_pg_mean)
+    assert params.loc["saintek", "pg_alpha"] + params.loc["saintek", "pg_beta"] < 20.0
 
 
 def test_beta_prior_moments_weights_by_sample_size() -> None:
@@ -317,4 +331,8 @@ def test_successor_ministry_maps_to_predecessor_tier_a() -> None:
     assert params.loc["dasmen", "evidence_tier"] == "Tier A"
     assert params.loc["dikti", "sigma_inst_extra"] == 0.0
     assert params.loc["dikti", "mu"] == pytest.approx(385 - 4 - 8 - 3)
-    assert params.loc["dikti", "pg_alpha"] == 76.0
+    expected_pg_mean = (6.0 + 70.0) / (6.0 + 4.0 + 150.0)
+    assert params.loc["dikti", "pg_alpha"] / (
+        params.loc["dikti", "pg_alpha"] + params.loc["dikti", "pg_beta"]
+    ) == pytest.approx(expected_pg_mean)
+    assert params.loc["dikti", "pg_alpha"] + params.loc["dikti", "pg_beta"] < 20.0

@@ -210,6 +210,8 @@ def run_temporal_backtest_2021_to_2024(
                     "instansi": held["instansi"],
                     "jabatan": held["jabatan_formasi"],
                     "nama_pendidikan": held["pendidikan_syarat"],
+                    "lokasi_formasi": held.get("lokasi_formasi", ""),
+                    "kota_kab_formasi": held.get("kota_kab_formasi"),
                 }
             ]
         )
@@ -222,7 +224,7 @@ def run_temporal_backtest_2021_to_2024(
                     "formation_key": key,
                     "instansi": held["instansi"],
                     "jabatan": held["jabatan_formasi"],
-                    "lokasi_formasi": "",
+                    "lokasi_formasi": held.get("lokasi_formasi", ""),
                     "nama_pendidikan": held["pendidikan_syarat"],
                     "kuota": int(obs_row.kuota),
                     "scenario": "temporal_21_24",
