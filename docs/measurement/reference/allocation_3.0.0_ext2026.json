@@ -1,6 +1,6 @@
 {
   "version": "allocation/3.0.0-ext2026",
-  "created_at": "2026-12-21T14:48:19+07:00",
+  "created_at": "2026-12-22T12:53:49+07:00",
   "generated_by": "cpns_measure.calibrate_allocation",
   "description": "EXPERIMENTAL dual-track joint prior learned from the 2024 historical SKD corpus plus the external Kemendiktisaintek 18 Dec 2026 submit snapshot (unverified external benchmark); strictly separated from BKN-only claims.",
   "provenance": {
@@ -62,56 +62,54 @@
       "job_pelaksana_umum",
       "is_upt_perpus",
       "is_non_upt_perpus",
-      "library_islam_or_multi",
       "log_same_jab_reg_count"
     ],
     "coefficients": {
-      "log_quota": 1.0322146153546687,
-      "log_breadth": 0.36106597965309056,
-      "is_library": -0.43119618939936527,
-      "library_exclusive": -0.4001583958342733,
-      "edu_s1": 1.7667752254820384,
-      "edu_d4": 1.1087829706692343,
-      "edu_d3": 0.6054444520010405,
-      "edu_s2": 1.8112470262543092,
-      "edu_s3": 1.644297581607702,
-      "edu_specialist": -1.5214264368370711,
-      "edu_profesi": 1.8601288139341352,
-      "edu_sma": 2.742228333792623,
-      "tier_java_flagship": 0.12212338384028178,
-      "tier_regional_flagship": 0.12668989288173044,
-      "tier_high_barrier": -0.37800811699583253,
-      "tier_central_ministry": -0.2635899056961071,
-      "is_rs_unit": 0.05934980929396434,
-      "is_garuda_unit": -1.9834010059837306,
-      "region_pusat_jabodetabek": 0.40871648601317434,
-      "region_jawa_bali": 0.7148460298283266,
-      "region_sumatera": 0.4299793296034185,
-      "region_kalimantan_sulawesi": 0.044651360044098316,
-      "region_nt_maluku_papua": -0.7918852916077171,
-      "jenis_lulusan_terbaik": -0.8574374237311767,
-      "jenis_disabilitas": -2.981950910120448,
-      "jenis_papua": -1.5422615630702028,
-      "jenis_kalimantan": -0.8109440098469047,
-      "job_dosen_aa": -0.6704911922409716,
-      "job_dosen_lektor": -2.53139084253987,
-      "job_pustakawan": 0.4811826414492203,
-      "job_arsiparis": 0.2245101821043851,
-      "job_analis_admin": 0.23915762161490978,
-      "job_terampil": 0.5094497397357932,
-      "job_pelaksana_umum": 1.8832564635442735,
-      "is_upt_perpus": -0.17123972353495592,
-      "is_non_upt_perpus": -0.21892304239687274,
-      "library_islam_or_multi": -0.4328198260903464,
-      "log_same_jab_reg_count": -0.30823339576625264
+      "log_quota": 1.0322586601608739,
+      "log_breadth": 0.36091760211206086,
+      "is_library": -0.7182812638792886,
+      "library_exclusive": -0.46956617543357154,
+      "edu_s1": 1.767598140687552,
+      "edu_d4": 1.1094440172523907,
+      "edu_d3": 0.6062546613993935,
+      "edu_s2": 1.8152790752869974,
+      "edu_s3": 1.6548066293694386,
+      "edu_specialist": -1.5229877074943792,
+      "edu_profesi": 1.859233213377707,
+      "edu_sma": 2.7432218580591714,
+      "tier_java_flagship": 0.12416700946869977,
+      "tier_regional_flagship": 0.12908200432088057,
+      "tier_high_barrier": -0.3796755224244071,
+      "tier_central_ministry": -0.26646332571289294,
+      "is_rs_unit": 0.05667751957887626,
+      "is_garuda_unit": -1.9810036570081782,
+      "region_pusat_jabodetabek": 0.4092519807972937,
+      "region_jawa_bali": 0.7155406044013933,
+      "region_sumatera": 0.43112295450882254,
+      "region_kalimantan_sulawesi": 0.045824071245465975,
+      "region_nt_maluku_papua": -0.7917037133868405,
+      "jenis_lulusan_terbaik": -0.8584250063207629,
+      "jenis_disabilitas": -2.9785175997265823,
+      "jenis_papua": -1.540142158347398,
+      "jenis_kalimantan": -0.8121720441436583,
+      "job_dosen_aa": -0.6748862907728588,
+      "job_dosen_lektor": -2.543497142846826,
+      "job_pustakawan": 0.93897341064623,
+      "job_arsiparis": 0.1957031963653497,
+      "job_analis_admin": 0.23899891426076447,
+      "job_terampil": 0.5118175139388259,
+      "job_pelaksana_umum": 1.8827886106656677,
+      "is_upt_perpus": -0.0633874892571796,
+      "is_non_upt_perpus": -0.10204359174901076,
+      "log_same_jab_reg_count": -0.30875061068559023
     },
-    "intercept": -0.3780972914436318,
+    "intercept": -0.37541689524222943,
     "standardization": {
       "mean": {
         "log_quota": 0.33921984883694234,
-        "log_breadth": 1.3003933694234677,
+        "log_breadth": 1.294761149666592,
         "is_library": 0.028502609393817744,
-        "library_exclusive": 0.00397795700886829,
+        "library_exclusive": 0.009050764570636109,
         "edu_s1": 0.28433268858800775,
         "edu_d4": 0.016495748330352906,
         "edu_d3": 0.1904675011860881,
@@ -144,14 +142,13 @@
         "job_pelaksana_umum": 0.006131163096237364,
         "is_upt_perpus": 0.004488887266888069,
         "is_non_upt_perpus": 0.0009853654976095764,
-        "library_islam_or_multi": 0.024524652384949455,
         "log_same_jab_reg_count": 4.682792726549126
       },
       "scale": {
         "log_quota": 0.5884384805256733,
-        "log_breadth": 0.7372276672116626,
+        "log_breadth": 0.7363676381916242,
         "is_library": 0.1664037579249976,
-        "library_exclusive": 0.06294547534893899,
+        "library_exclusive": 0.09470400324866433,
         "edu_s1": 0.45109601061007265,
         "edu_d4": 0.1273720480222194,
         "edu_d3": 0.39266987684060467,
@@ -184,7 +181,6 @@
         "job_pelaksana_umum": 0.07806133444493951,
         "is_upt_perpus": 0.06684861373277115,
         "is_non_upt_perpus": 0.031375062588713615,
-        "library_islam_or_multi": 0.1546712442904202,
         "log_same_jab_reg_count": 2.251938557269233
       }
     },
@@ -226,7 +222,6 @@
       "job_pelaksana_umum": 1.0,
       "is_upt_perpus": 1.0,
       "is_non_upt_perpus": 1.0,
-      "library_islam_or_multi": 1.0,
       "log_same_jab_reg_count": 1.0
     },
     "agency_weighting": "raw",
@@ -239,8 +234,8 @@
     "optimizer": {
       "method": "L-BFGS-B",
       "success": true,
-      "iterations": 171,
-      "objective": 2662674.839321492
+      "iterations": 192,
+      "objective": 2662581.605100969
     },
     "n_formations": 27401,
     "n_instansi": 48,
@@ -282,14 +277,13 @@
       "job_pelaksana_umum": "broad clerical/data-operator pelaksana role (Pengolah Data dan Informasi, Pengadministrasi Perkantoran, Operator/Pengelola Layanan)",
       "is_upt_perpus": "library placement at UPT/UPA central library subunit",
       "is_non_upt_perpus": "library formation outside UPT library subunit (faculty/directorate)",
-      "library_islam_or_multi": "library qualification includes Islamic nomenclature or multiple variants",
       "log_same_jab_reg_count": "log1p count of intra-instance same-job same-region substitutes"
     }
   },
   "overdispersion": {
     "distribution": "stratified_multiplicative_oof_quantiles",
-    "q_low": 0.07227979961941584,
-    "q_high": 9.162738153635587,
+    "q_low": 0.071990232799524,
+    "q_high": 9.165155754494519,
     "ci_level": 0.95,
     "estimation": "stratified_equal_tailed_empirical_oof_ratio_quantiles",
     "formula": "per-stratum ci_low = point * q_low[stratum]; ci_high = min(total, point * q_high[stratum])",
@@ -304,43 +298,43 @@
     "shrinkage_pseudo_count": 200.0,
     "fallback": "global_quantiles",
     "global": {
-      "q_low": 0.07227979961941584,
-      "q_high": 9.162738153635587,
+      "q_low": 0.071990232799524,
+      "q_high": 9.165155754494519,
       "n_samples": 14715
     },
     "strata": {
       "tier_0": {
-        "q_low": 0.07227979961941584,
-        "q_high": 9.162738153635587,
+        "q_low": 0.071990232799524,
+        "q_high": 9.165155754494519,
         "n_samples": 42,
         "source": "global_fallback",
         "shrunk": false
       },
       "tier_1": {
         "q_low": 1.0,
-        "q_high": 18.978687338486456,
-        "n_samples": 641,
+        "q_high": 18.945124460461443,
+        "n_samples": 642,
         "source": "stratum_shrunk",
         "shrunk": true
       },
       "tier_2": {
-        "q_low": 0.2062039317125711,
-        "q_high": 10.281717145390978,
-        "n_samples": 5065,
+        "q_low": 0.20541578723365417,
+        "q_high": 10.235283851634778,
+        "n_samples": 5087,
         "source": "stratum_shrunk",
         "shrunk": true
       },
       "tier_3": {
-        "q_low": 0.05995981567113452,
-        "q_high": 5.596363279976145,
-        "n_samples": 6966,
+        "q_low": 0.06006327604845528,
+        "q_high": 5.605946963072273,
+        "n_samples": 6940,
         "source": "stratum_shrunk",
         "shrunk": true
       },
       "tier_4": {
-        "q_low": 0.04907517694468173,
-        "q_high": 4.978493351921377,
-        "n_samples": 2001,
+        "q_low": 0.048896423373920875,
+        "q_high": 4.937841879938624,
+        "n_samples": 2004,
         "source": "stratum_shrunk",
         "shrunk": true
       }
@@ -382,125 +376,125 @@
       "n_zero_applicants": 2437,
       "zero_applicant_fraction": 0.33595257788806177,
       "actual_total": 53503.0,
-      "predicted_total": 54390.25109015223,
-      "rmsle": 0.9109771169787548,
-      "rmsle_positive": 0.7945216788069096,
-      "pos_log_mae": 0.8661670811744124,
-      "spearman": 0.5959292733314877,
+      "predicted_total": 54405.39581531103,
+      "rmsle": 0.9101113496615267,
+      "rmsle_positive": 0.793566010219463,
+      "pos_log_mae": 0.8651001234989599,
+      "spearman": 0.5963921481706527,
       "pustakawan_umum_44": {
         "label": "Pustakawan Ahli Pertama UMUM",
         "n_rows": 44,
         "n_positive": 38,
         "n_zero_applicants": 6,
         "actual_total": 1265.0,
-        "predicted_total": 757.8584987972687,
-        "rmsle": 0.8240850431843367,
-        "pos_log_mae": 0.6677234352429247,
-        "spearman": 0.7977973850717583
+        "predicted_total": 770.6279969268556,
+        "rmsle": 0.8279453490682892,
+        "pos_log_mae": 0.6664776439159302,
+        "spearman": 0.7758125821869313
       },
       "diagnostics": {
         "unhas_all": {
           "n_rows": 356,
           "actual": 8554.0,
-          "predicted": 10170.622776244722,
-          "predicted_to_actual_ratio": 1.188990270779135,
-          "predicted_mean_per_row": 28.569165101811016,
-          "predicted_per_quota": 11.979532127496727
+          "predicted": 10186.772643782586,
+          "predicted_to_actual_ratio": 1.190878260905142,
+          "predicted_mean_per_row": 28.61452989826569,
+          "predicted_per_quota": 11.998554350745096
         },
         "unpad_all": {
           "n_rows": 49,
           "actual": 110.0,
-          "predicted": 125.46240244073417,
-          "predicted_to_actual_ratio": 1.1405672949157653,
-          "predicted_mean_per_row": 2.560457192668044,
-          "predicted_per_quota": 2.5092480488146833
+          "predicted": 128.78879963475492,
+          "predicted_to_actual_ratio": 1.170807269406863,
+          "predicted_mean_per_row": 2.628342849688876,
+          "predicted_per_quota": 2.5757759926950983
         },
         "pustakawan_unhas": {
           "n_rows": 1,
           "actual": 164.0,
-          "predicted": 65.98884485354215,
-          "predicted_to_actual_ratio": 0.4023710052045253,
-          "predicted_mean_per_row": 65.98884485354215,
-          "predicted_per_quota": 16.497211213385537
+          "predicted": 48.583663138355114,
+          "predicted_to_actual_ratio": 0.2962418484046043,
+          "predicted_mean_per_row": 48.583663138355114,
+          "predicted_per_quota": 12.145915784588778
         },
         "pustakawan_unpad": {
           "n_rows": 1,
           "actual": 12.0,
-          "predicted": 14.656754397720375,
-          "predicted_to_actual_ratio": 1.2213961998100313,
-          "predicted_mean_per_row": 14.656754397720375,
-          "predicted_per_quota": 14.656754397720375
+          "predicted": 17.830435461300738,
+          "predicted_to_actual_ratio": 1.4858696217750615,
+          "predicted_mean_per_row": 17.830435461300738,
+          "predicted_per_quota": 17.830435461300738
         },
         "pustakawan_ub": {
           "n_rows": 1,
           "actual": 179.0,
-          "predicted": 74.34443349325332,
-          "predicted_to_actual_ratio": 0.41533203068856606,
-          "predicted_mean_per_row": 74.34443349325332,
-          "predicted_per_quota": 18.58610837331333
+          "predicted": 74.94233881177492,
+          "predicted_to_actual_ratio": 0.4186722838646643,
+          "predicted_mean_per_row": 74.94233881177492,
+          "predicted_per_quota": 18.73558470294373
         },
         "pustakawan_itb": {
           "n_rows": 1,
           "actual": 73.0,
-          "predicted": 28.957730688991532,
-          "predicted_to_actual_ratio": 0.3966812423149525,
-          "predicted_mean_per_row": 28.957730688991532,
-          "predicted_per_quota": 14.478865344495766
+          "predicted": 35.75117314771956,
+          "predicted_to_actual_ratio": 0.4897420979139666,
+          "predicted_mean_per_row": 35.75117314771956,
+          "predicted_per_quota": 17.87558657385978
         },
         "pustakawan_unesa": {
           "n_rows": 5,
           "actual": 127.0,
-          "predicted": 103.25726737244159,
-          "predicted_to_actual_ratio": 0.8130493493893038,
-          "predicted_mean_per_row": 20.651453474488317,
-          "predicted_per_quota": 17.2095445620736
+          "predicted": 117.06836764747814,
+          "predicted_to_actual_ratio": 0.9217981704525838,
+          "predicted_mean_per_row": 23.41367352949563,
+          "predicted_per_quota": 19.511394607913022
         },
         "pustakawan_unesa_upt": {
           "n_rows": 1,
           "actual": 76.0,
-          "predicted": 32.3986235970645,
-          "predicted_to_actual_ratio": 0.4262976789087434,
-          "predicted_mean_per_row": 32.3986235970645,
-          "predicted_per_quota": 16.19931179853225
+          "predicted": 35.75117314771956,
+          "predicted_to_actual_ratio": 0.47041017299631005,
+          "predicted_mean_per_row": 35.75117314771956,
+          "predicted_per_quota": 17.87558657385978
         },
         "pustakawan_unesa_fakultas": {
           "n_rows": 3,
           "actual": 22.0,
-          "predicted": 53.14398283153282,
-          "predicted_to_actual_ratio": 2.4156355832514915,
-          "predicted_mean_per_row": 17.714660943844272,
-          "predicted_per_quota": 17.714660943844272
+          "predicted": 60.98789587481893,
+          "predicted_to_actual_ratio": 2.772177085219042,
+          "predicted_mean_per_row": 20.329298624939643,
+          "predicted_per_quota": 20.329298624939643
         },
         "sma_unggul_garuda": {
           "n_rows": 271,
           "actual": 1028.0,
-          "predicted": 1054.2866748453318,
-          "predicted_to_actual_ratio": 1.0255706953748365,
-          "predicted_mean_per_row": 3.890356733746612,
-          "predicted_per_quota": 2.4292319696897047
+          "predicted": 1054.1488848978704,
+          "predicted_to_actual_ratio": 1.0254366584609633,
+          "predicted_mean_per_row": 3.8898482837559794,
+          "predicted_per_quota": 2.4289144813314985
         },
         "pustakawan_unesa_separation": {
-          "upt_predicted": 32.3986235970645,
-          "fakultas_predicted_total": 53.14398283153282,
-          "upt_predicted_mean_per_row": 32.3986235970645,
-          "fakultas_predicted_mean_per_row": 17.714660943844272,
+          "upt_predicted": 35.75117314771956,
+          "fakultas_predicted_total": 60.98789587481893,
+          "upt_predicted_mean_per_row": 35.75117314771956,
+          "fakultas_predicted_mean_per_row": 20.329298624939643,
           "upt_gt_fakultas_per_row": true
         },
         "pustakawan_unhas_vs_unpad": {
-          "unhas_predicted": 65.98884485354215,
-          "unpad_predicted": 14.656754397720375,
+          "unhas_predicted": 48.583663138355114,
+          "unpad_predicted": 17.830435461300738,
           "unhas_gt_unpad": true
         }
       },
-      "coverage95_full": 0.6462641301350979,
-      "coverage95_positive": 0.9732198463774133,
-      "lower_miss_rate_positive": 0.011833091135561552,
-      "upper_miss_rate_positive": 0.014947062487025119,
-      "lower_miss_rate_full": 0.34381031155224706,
-      "upper_miss_rate_full": 0.009925558312655087,
-      "mean_interval_width95": 0.0008788461679484344,
-      "mean_interval_width95_positive": 0.0011468353470171372,
-      "mean_interval_width95_positive_counts": 61.359131571457894,
+      "coverage95_full": 0.6468155500413565,
+      "coverage95_positive": 0.9740502387378036,
+      "lower_miss_rate_positive": 0.011210296865268839,
+      "upper_miss_rate_positive": 0.014739464396927549,
+      "lower_miss_rate_full": 0.3433967466225531,
+      "upper_miss_rate_full": 0.009787703336090433,
+      "mean_interval_width95": 0.0008767533296824441,
+      "mean_interval_width95_positive": 0.001144335037994081,
+      "mean_interval_width95_positive_counts": 61.22535753779731,
       "protocol": "group_kfold_parent_unit_oof_joint_2024_2026",
       "fold_group_column": "parent_unit",
       "n_folds": 5,
@@ -512,25 +506,25 @@
         1450
       ],
       "loio_2024": {
-        "share_mae": 0.0006189468686068211,
-        "share_log_mae": 0.5098661507669587,
-        "pos_log_mae": 0.5504196512084802,
-        "pos_log_mae_full": 0.5504196512084802,
+        "share_mae": 0.000618326763560561,
+        "share_log_mae": 0.5099943419419188,
+        "pos_log_mae": 0.5505252913146977,
+        "pos_log_mae_full": 0.5505252913146977,
         "n_formations": 20098,
         "n_positive": 14715,
         "n_zero_applicants": 5383,
         "zero_applicant_fraction": 0.2678375957806747,
-        "coverage95_full": 0.6956911135436362,
-        "lower_miss_rate_full": 0.2844561647925167,
-        "upper_miss_rate_full": 0.019852721663847148,
-        "mean_interval_width95": 0.003968134305993633,
-        "share_mae_positive": 0.0008173469223343081,
-        "share_log_mae_positive": 0.5504196512084802,
-        "pos_log_mae_positive": 0.5504196512084802,
-        "coverage95_positive": 0.9501868841318383,
-        "lower_miss_rate_positive": 0.02269792728508325,
-        "upper_miss_rate_positive": 0.02711518858307849,
-        "mean_interval_width95_positive": 0.005225066205754869
+        "coverage95_full": 0.6953428201811126,
+        "lower_miss_rate_full": 0.28485421434968655,
+        "upper_miss_rate_full": 0.019802965469200916,
+        "mean_interval_width95": 0.003949499197724055,
+        "share_mae_positive": 0.0008164974839513684,
+        "share_log_mae_positive": 0.5505252913146977,
+        "pos_log_mae_positive": 0.5505252913146977,
+        "coverage95_positive": 0.9497111790689773,
+        "lower_miss_rate_positive": 0.023241590214067277,
+        "upper_miss_rate_positive": 0.027047230716955487,
+        "mean_interval_width95_positive": 0.005199836560550885
       }
     },
     "target_coverage95_range": [
@@ -544,39 +538,39 @@
     "lower_tail_balanced": true,
     "upper_tail_balanced": true,
     "loio_2024": {
-      "share_mae": 0.0006189468686068211,
-      "share_log_mae": 0.5098661507669587,
-      "pos_log_mae": 0.5504196512084802,
-      "pos_log_mae_full": 0.5504196512084802,
+      "share_mae": 0.000618326763560561,
+      "share_log_mae": 0.5099943419419188,
+      "pos_log_mae": 0.5505252913146977,
+      "pos_log_mae_full": 0.5505252913146977,
       "n_formations": 20098,
       "n_positive": 14715,
       "n_zero_applicants": 5383,
       "zero_applicant_fraction": 0.2678375957806747,
-      "coverage95_full": 0.6956911135436362,
-      "lower_miss_rate_full": 0.2844561647925167,
-      "upper_miss_rate_full": 0.019852721663847148,
-      "mean_interval_width95": 0.003968134305993633,
-      "share_mae_positive": 0.0008173469223343081,
-      "share_log_mae_positive": 0.5504196512084802,
-      "pos_log_mae_positive": 0.5504196512084802,
-      "coverage95_positive": 0.9501868841318383,
-      "lower_miss_rate_positive": 0.02269792728508325,
-      "upper_miss_rate_positive": 0.02711518858307849,
-      "mean_interval_width95_positive": 0.005225066205754869,
+      "coverage95_full": 0.6953428201811126,
+      "lower_miss_rate_full": 0.28485421434968655,
+      "upper_miss_rate_full": 0.019802965469200916,
+      "mean_interval_width95": 0.003949499197724055,
+      "share_mae_positive": 0.0008164974839513684,
+      "share_log_mae_positive": 0.5505252913146977,
+      "pos_log_mae_positive": 0.5505252913146977,
+      "coverage95_positive": 0.9497111790689773,
+      "lower_miss_rate_positive": 0.023241590214067277,
+      "upper_miss_rate_positive": 0.027047230716955487,
+      "mean_interval_width95_positive": 0.005199836560550885,
       "protocol": "leave_one_agency_out"
     },
     "zero_applicant_diagnostics": {
       "loio_2024": {
         "n_zero": 5383,
         "fraction": 0.2678375957806747,
-        "coverage95_full": 0.6956911135436362,
-        "coverage95_positive": 0.9501868841318383
+        "coverage95_full": 0.6953428201811126,
+        "coverage95_positive": 0.9497111790689773
       },
       "external_2026_oof_ptn": {
         "n_zero": 2437,
         "fraction": 0.33595257788806177,
-        "coverage95_full": 0.6462641301350979,
-        "coverage95_positive": 0.9732198463774133
+        "coverage95_full": 0.6468155500413565,
+        "coverage95_positive": 0.9740502387378036
       }
     },
     "external_2026_oof_ptn": {
@@ -585,125 +579,125 @@
       "n_zero_applicants": 2437,
       "zero_applicant_fraction": 0.33595257788806177,
       "actual_total": 53503.0,
-      "predicted_total": 54390.25109015223,
-      "rmsle": 0.9109771169787548,
-      "rmsle_positive": 0.7945216788069096,
-      "pos_log_mae": 0.8661670811744124,
-      "spearman": 0.5959292733314877,
+      "predicted_total": 54405.39581531103,
+      "rmsle": 0.9101113496615267,
+      "rmsle_positive": 0.793566010219463,
+      "pos_log_mae": 0.8651001234989599,
+      "spearman": 0.5963921481706527,
       "pustakawan_umum_44": {
         "label": "Pustakawan Ahli Pertama UMUM",
         "n_rows": 44,
         "n_positive": 38,
         "n_zero_applicants": 6,
         "actual_total": 1265.0,
-        "predicted_total": 757.8584987972687,
-        "rmsle": 0.8240850431843367,
-        "pos_log_mae": 0.6677234352429247,
-        "spearman": 0.7977973850717583
+        "predicted_total": 770.6279969268556,
+        "rmsle": 0.8279453490682892,
+        "pos_log_mae": 0.6664776439159302,
+        "spearman": 0.7758125821869313
       },
       "diagnostics": {
         "unhas_all": {
           "n_rows": 356,
           "actual": 8554.0,
-          "predicted": 10170.622776244722,
-          "predicted_to_actual_ratio": 1.188990270779135,
-          "predicted_mean_per_row": 28.569165101811016,
-          "predicted_per_quota": 11.979532127496727
+          "predicted": 10186.772643782586,
+          "predicted_to_actual_ratio": 1.190878260905142,
+          "predicted_mean_per_row": 28.61452989826569,
+          "predicted_per_quota": 11.998554350745096
         },
         "unpad_all": {
           "n_rows": 49,
           "actual": 110.0,
-          "predicted": 125.46240244073417,
-          "predicted_to_actual_ratio": 1.1405672949157653,
-          "predicted_mean_per_row": 2.560457192668044,
-          "predicted_per_quota": 2.5092480488146833
+          "predicted": 128.78879963475492,
+          "predicted_to_actual_ratio": 1.170807269406863,
+          "predicted_mean_per_row": 2.628342849688876,
+          "predicted_per_quota": 2.5757759926950983
         },
         "pustakawan_unhas": {
           "n_rows": 1,
           "actual": 164.0,
-          "predicted": 65.98884485354215,
-          "predicted_to_actual_ratio": 0.4023710052045253,
-          "predicted_mean_per_row": 65.98884485354215,
-          "predicted_per_quota": 16.497211213385537
+          "predicted": 48.583663138355114,
+          "predicted_to_actual_ratio": 0.2962418484046043,
+          "predicted_mean_per_row": 48.583663138355114,
+          "predicted_per_quota": 12.145915784588778
         },
         "pustakawan_unpad": {
           "n_rows": 1,
           "actual": 12.0,
-          "predicted": 14.656754397720375,
-          "predicted_to_actual_ratio": 1.2213961998100313,
-          "predicted_mean_per_row": 14.656754397720375,
-          "predicted_per_quota": 14.656754397720375
+          "predicted": 17.830435461300738,
+          "predicted_to_actual_ratio": 1.4858696217750615,
+          "predicted_mean_per_row": 17.830435461300738,
+          "predicted_per_quota": 17.830435461300738
         },
         "pustakawan_ub": {
           "n_rows": 1,
           "actual": 179.0,
-          "predicted": 74.34443349325332,
-          "predicted_to_actual_ratio": 0.41533203068856606,
-          "predicted_mean_per_row": 74.34443349325332,
-          "predicted_per_quota": 18.58610837331333
+          "predicted": 74.94233881177492,
+          "predicted_to_actual_ratio": 0.4186722838646643,
+          "predicted_mean_per_row": 74.94233881177492,
+          "predicted_per_quota": 18.73558470294373
         },
         "pustakawan_itb": {
           "n_rows": 1,
           "actual": 73.0,
-          "predicted": 28.957730688991532,
-          "predicted_to_actual_ratio": 0.3966812423149525,
-          "predicted_mean_per_row": 28.957730688991532,
-          "predicted_per_quota": 14.478865344495766
+          "predicted": 35.75117314771956,
+          "predicted_to_actual_ratio": 0.4897420979139666,
+          "predicted_mean_per_row": 35.75117314771956,
+          "predicted_per_quota": 17.87558657385978
         },
         "pustakawan_unesa": {
           "n_rows": 5,
           "actual": 127.0,
-          "predicted": 103.25726737244159,
-          "predicted_to_actual_ratio": 0.8130493493893038,
-          "predicted_mean_per_row": 20.651453474488317,
-          "predicted_per_quota": 17.2095445620736
+          "predicted": 117.06836764747814,
+          "predicted_to_actual_ratio": 0.9217981704525838,
+          "predicted_mean_per_row": 23.41367352949563,
+          "predicted_per_quota": 19.511394607913022
         },
         "pustakawan_unesa_upt": {
           "n_rows": 1,
           "actual": 76.0,
-          "predicted": 32.3986235970645,
-          "predicted_to_actual_ratio": 0.4262976789087434,
-          "predicted_mean_per_row": 32.3986235970645,
-          "predicted_per_quota": 16.19931179853225
+          "predicted": 35.75117314771956,
+          "predicted_to_actual_ratio": 0.47041017299631005,
+          "predicted_mean_per_row": 35.75117314771956,
+          "predicted_per_quota": 17.87558657385978
         },
         "pustakawan_unesa_fakultas": {
           "n_rows": 3,
           "actual": 22.0,
-          "predicted": 53.14398283153282,
-          "predicted_to_actual_ratio": 2.4156355832514915,
-          "predicted_mean_per_row": 17.714660943844272,
-          "predicted_per_quota": 17.714660943844272
+          "predicted": 60.98789587481893,
+          "predicted_to_actual_ratio": 2.772177085219042,
+          "predicted_mean_per_row": 20.329298624939643,
+          "predicted_per_quota": 20.329298624939643
         },
         "sma_unggul_garuda": {
           "n_rows": 271,
           "actual": 1028.0,
-          "predicted": 1054.2866748453318,
-          "predicted_to_actual_ratio": 1.0255706953748365,
-          "predicted_mean_per_row": 3.890356733746612,
-          "predicted_per_quota": 2.4292319696897047
+          "predicted": 1054.1488848978704,
+          "predicted_to_actual_ratio": 1.0254366584609633,
+          "predicted_mean_per_row": 3.8898482837559794,
+          "predicted_per_quota": 2.4289144813314985
         },
         "pustakawan_unesa_separation": {
-          "upt_predicted": 32.3986235970645,
-          "fakultas_predicted_total": 53.14398283153282,
-          "upt_predicted_mean_per_row": 32.3986235970645,
-          "fakultas_predicted_mean_per_row": 17.714660943844272,
+          "upt_predicted": 35.75117314771956,
+          "fakultas_predicted_total": 60.98789587481893,
+          "upt_predicted_mean_per_row": 35.75117314771956,
+          "fakultas_predicted_mean_per_row": 20.329298624939643,
           "upt_gt_fakultas_per_row": true
         },
         "pustakawan_unhas_vs_unpad": {
-          "unhas_predicted": 65.98884485354215,
-          "unpad_predicted": 14.656754397720375,
+          "unhas_predicted": 48.583663138355114,
+          "unpad_predicted": 17.830435461300738,
           "unhas_gt_unpad": true
         }
       },
-      "coverage95_full": 0.6462641301350979,
-      "coverage95_positive": 0.9732198463774133,
-      "lower_miss_rate_positive": 0.011833091135561552,
-      "upper_miss_rate_positive": 0.014947062487025119,
-      "lower_miss_rate_full": 0.34381031155224706,
-      "upper_miss_rate_full": 0.009925558312655087,
-      "mean_interval_width95": 0.0008788461679484344,
-      "mean_interval_width95_positive": 0.0011468353470171372,
-      "mean_interval_width95_positive_counts": 61.359131571457894,
+      "coverage95_full": 0.6468155500413565,
+      "coverage95_positive": 0.9740502387378036,
+      "lower_miss_rate_positive": 0.011210296865268839,
+      "upper_miss_rate_positive": 0.014739464396927549,
+      "lower_miss_rate_full": 0.3433967466225531,
+      "upper_miss_rate_full": 0.009787703336090433,
+      "mean_interval_width95": 0.0008767533296824441,
+      "mean_interval_width95_positive": 0.001144335037994081,
+      "mean_interval_width95_positive_counts": 61.22535753779731,
       "protocol": "group_kfold_parent_unit_oof_joint_2024_2026",
       "fold_group_column": "parent_unit",
       "n_folds": 5,
@@ -721,125 +715,125 @@
       "n_zero_applicants": 2437,
       "zero_applicant_fraction": 0.33595257788806177,
       "actual_total": 53503.0,
-      "predicted_total": 53503.0,
-      "rmsle": 0.8974390619512177,
-      "rmsle_positive": 0.7794886467326503,
-      "pos_log_mae": 0.8511689295581478,
-      "spearman": 0.5999718859575213,
+      "predicted_total": 53502.99999999999,
+      "rmsle": 0.8964899262212233,
+      "rmsle_positive": 0.7784964662337128,
+      "pos_log_mae": 0.8501817049873834,
+      "spearman": 0.6005816561611836,
       "pustakawan_umum_44": {
         "label": "Pustakawan Ahli Pertama UMUM",
         "n_rows": 44,
         "n_positive": 38,
         "n_zero_applicants": 6,
         "actual_total": 1265.0,
-        "predicted_total": 802.8732582325024,
-        "rmsle": 0.791683335145828,
-        "pos_log_mae": 0.6262017021807919,
-        "spearman": 0.8256016134287671
+        "predicted_total": 811.5400681101436,
+        "rmsle": 0.7922914763581603,
+        "pos_log_mae": 0.6257808344113651,
+        "spearman": 0.8193593936711702
       },
       "diagnostics": {
         "unhas_all": {
           "n_rows": 356,
           "actual": 8554.0,
-          "predicted": 9047.673283297934,
-          "predicted_to_actual_ratio": 1.0577125652674695,
-          "predicted_mean_per_row": 25.414812593533522,
-          "predicted_per_quota": 10.656858990928074
+          "predicted": 9047.165564716084,
+          "predicted_to_actual_ratio": 1.0576532107453922,
+          "predicted_mean_per_row": 25.41338641774181,
+          "predicted_per_quota": 10.656260971397037
         },
         "unpad_all": {
           "n_rows": 49,
           "actual": 110.0,
-          "predicted": 126.35528318649374,
-          "predicted_to_actual_ratio": 1.1486843926044885,
-          "predicted_mean_per_row": 2.5786792487039536,
-          "predicted_per_quota": 2.5271056637298748
+          "predicted": 130.28651913844442,
+          "predicted_to_actual_ratio": 1.1844229012585856,
+          "predicted_mean_per_row": 2.6589085538458046,
+          "predicted_per_quota": 2.6057303827688885
         },
         "pustakawan_unhas": {
           "n_rows": 1,
           "actual": 164.0,
-          "predicted": 70.24461126176321,
-          "predicted_to_actual_ratio": 0.42832080037660497,
-          "predicted_mean_per_row": 70.24461126176321,
-          "predicted_per_quota": 17.561152815440803
+          "predicted": 52.27763198865902,
+          "predicted_to_actual_ratio": 0.31876604871133546,
+          "predicted_mean_per_row": 52.27763198865902,
+          "predicted_per_quota": 13.069407997164754
         },
         "pustakawan_unpad": {
           "n_rows": 1,
           "actual": 12.0,
-          "predicted": 14.620704654867158,
-          "predicted_to_actual_ratio": 1.218392054572263,
-          "predicted_mean_per_row": 14.620704654867158,
-          "predicted_per_quota": 14.620704654867158
+          "predicted": 18.268165048328243,
+          "predicted_to_actual_ratio": 1.5223470873606868,
+          "predicted_mean_per_row": 18.268165048328243,
+          "predicted_per_quota": 18.268165048328243
         },
         "pustakawan_ub": {
           "n_rows": 1,
           "actual": 179.0,
-          "predicted": 79.73317170520559,
-          "predicted_to_actual_ratio": 0.4454367134369028,
-          "predicted_mean_per_row": 79.73317170520559,
-          "predicted_per_quota": 19.933292926301398
+          "predicted": 79.42636709466822,
+          "predicted_to_actual_ratio": 0.4437227211992638,
+          "predicted_mean_per_row": 79.42636709466822,
+          "predicted_per_quota": 19.856591773667056
         },
         "pustakawan_itb": {
           "n_rows": 1,
           "actual": 73.0,
-          "predicted": 31.362051792391423,
-          "predicted_to_actual_ratio": 0.4296171478409784,
-          "predicted_mean_per_row": 31.362051792391423,
-          "predicted_per_quota": 15.681025896195711
+          "predicted": 38.83505089851252,
+          "predicted_to_actual_ratio": 0.5319869986097605,
+          "predicted_mean_per_row": 38.83505089851252,
+          "predicted_per_quota": 19.41752544925626
         },
         "pustakawan_unesa": {
           "n_rows": 5,
           "actual": 127.0,
-          "predicted": 100.66747386924311,
-          "predicted_to_actual_ratio": 0.7926572745609693,
-          "predicted_mean_per_row": 20.13349477384862,
-          "predicted_per_quota": 16.77791231154052
+          "predicted": 111.90771109182549,
+          "predicted_to_actual_ratio": 0.8811630794631928,
+          "predicted_mean_per_row": 22.381542218365098,
+          "predicted_per_quota": 18.651285181970916
         },
         "pustakawan_unesa_upt": {
           "n_rows": 1,
           "actual": 76.0,
-          "predicted": 35.13988628202923,
-          "predicted_to_actual_ratio": 0.4623669247635425,
-          "predicted_mean_per_row": 35.13988628202923,
-          "predicted_per_quota": 17.569943141014615
+          "predicted": 38.83505089851252,
+          "predicted_to_actual_ratio": 0.5109875118225332,
+          "predicted_mean_per_row": 38.83505089851252,
+          "predicted_per_quota": 19.41752544925626
         },
         "pustakawan_unesa_fakultas": {
           "n_rows": 3,
           "actual": 22.0,
-          "predicted": 49.14569069041042,
-          "predicted_to_actual_ratio": 2.233895031382292,
-          "predicted_mean_per_row": 16.38189689680347,
-          "predicted_per_quota": 16.38189689680347
+          "predicted": 54.80449514498473,
+          "predicted_to_actual_ratio": 2.491113415681124,
+          "predicted_mean_per_row": 18.268165048328243,
+          "predicted_per_quota": 18.268165048328243
         },
         "sma_unggul_garuda": {
           "n_rows": 271,
           "actual": 1028.0,
-          "predicted": 1027.848370871332,
-          "predicted_to_actual_ratio": 0.9998525008475992,
-          "predicted_mean_per_row": 3.79279841649938,
-          "predicted_per_quota": 2.368314218597539
+          "predicted": 1028.1416090459202,
+          "predicted_to_actual_ratio": 1.0001377519901948,
+          "predicted_mean_per_row": 3.7938804761842073,
+          "predicted_per_quota": 2.368989882594286
         },
         "pustakawan_unesa_separation": {
-          "upt_predicted": 35.13988628202923,
-          "fakultas_predicted_total": 49.14569069041042,
-          "upt_predicted_mean_per_row": 35.13988628202923,
-          "fakultas_predicted_mean_per_row": 16.38189689680347,
+          "upt_predicted": 38.83505089851252,
+          "fakultas_predicted_total": 54.80449514498473,
+          "upt_predicted_mean_per_row": 38.83505089851252,
+          "fakultas_predicted_mean_per_row": 18.268165048328243,
           "upt_gt_fakultas_per_row": true
         },
         "pustakawan_unhas_vs_unpad": {
-          "unhas_predicted": 70.24461126176321,
-          "unpad_predicted": 14.620704654867158,
+          "unhas_predicted": 52.27763198865902,
+          "unpad_predicted": 18.268165048328243,
           "unhas_gt_unpad": true
         }
       },
-      "coverage95_full": 0.6503997794320375,
-      "coverage95_positive": 0.9794477890803405,
-      "lower_miss_rate_positive": 0.008096325513805272,
+      "coverage95_full": 0.6506754893851668,
+      "coverage95_positive": 0.9798629852605356,
+      "lower_miss_rate_positive": 0.007681129333610131,
       "upper_miss_rate_positive": 0.012455885405854267,
-      "lower_miss_rate_full": 0.34132892197408327,
+      "lower_miss_rate_full": 0.34105321202095396,
       "upper_miss_rate_full": 0.008271298593879239,
-      "mean_interval_width95": 0.0008667305901349642,
-      "mean_interval_width95_positive": 0.001131839813333477,
-      "mean_interval_width95_positive_counts": 60.55682553278101,
+      "mean_interval_width95": 0.0008645472815111149,
+      "mean_interval_width95_positive": 0.0011291488151022096,
+      "mean_interval_width95_positive_counts": 60.41284905441352,
       "protocol": "joint_2024_2026_in_sample"
     },
     "pustakawan_umum_44": {
@@ -848,23 +842,23 @@
       "n_positive": 38,
       "n_zero_applicants": 6,
       "actual_total": 1265.0,
-      "predicted_total": 757.8584987972687,
-      "rmsle": 0.8240850431843367,
-      "pos_log_mae": 0.6677234352429247,
-      "spearman": 0.7977973850717583
+      "predicted_total": 770.6279969268556,
+      "rmsle": 0.8279453490682892,
+      "pos_log_mae": 0.6664776439159302,
+      "spearman": 0.7758125821869313
     },
     "external_2026_kemenkum_joint": {
       "n_rows": 23,
       "actual_total": 201035.0,
-      "predicted_total": 201034.99999999994,
-      "rmsle": 0.49425214167507686,
+      "predicted_total": 201034.9999999999,
+      "rmsle": 0.49430479296216084,
       "spearman": 0.9278656126482213,
       "d3_pelaksana_actual": 59495.0,
-      "d3_pelaksana_predicted": 31120.75320011344,
+      "d3_pelaksana_predicted": 31104.438161195678,
       "sma_actual": 98413.0,
-      "sma_predicted": 114921.78993462061,
+      "sma_predicted": 114916.03775075529,
       "s1_actual": 38869.0,
-      "s1_predicted": 52538.86865829556,
+      "s1_predicted": 52552.260374790174,
       "coverage95": 1.0,
       "protocol": "joint_2024_2026_kemenkum_in_sample"
     }
@@ -966,31 +960,31 @@
       "job_pelaksana_umum",
       "is_upt_perpus",
       "is_non_upt_perpus",
-      "library_islam_or_multi",
       "log_same_jab_reg_count"
     ],
     "removed_features": [
       "tier_regional_hub",
       "job_dosen_other",
       "job_nakes",
+      "library_islam_or_multi",
       "d4_only_niche"
     ],
     "retention_rule": "keep only features that improve or preserve LOIO 2024 (share_mae, share_log_mae, pos_log_mae) together with external 2026 validation (RMSLE, pos_log_mae, Spearman; Pustakawan OOF-PTN when external track)",
     "zero_pii": true,
     "selection_metrics": {
       "loio_2024": {
-        "share_mae": 0.0006189468686068211,
-        "share_log_mae": 0.5098661507669587,
-        "pos_log_mae": 0.5504196512084802
+        "share_mae": 0.000618326763560561,
+        "share_log_mae": 0.5099943419419188,
+        "pos_log_mae": 0.5505252913146977
       },
       "external_2026_oof_ptn": {
-        "rmsle": 0.9109771169787548,
-        "pos_log_mae": 0.8661670811744124,
-        "spearman": 0.5959292733314877
+        "rmsle": 0.9101113496615267,
+        "pos_log_mae": 0.8651001234989599,
+        "spearman": 0.5963921481706527
       },
       "pustakawan_umum_44": {
-        "rmsle": 0.8240850431843367,
-        "spearman": 0.7977973850717583
+        "rmsle": 0.8279453490682892,
+        "spearman": 0.7758125821869313
       }
     }
   },

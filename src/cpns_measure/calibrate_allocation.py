@@ -62,15 +62,18 @@ EXTERNAL_GROUP_LABEL = "Kemendiktisaintek__external_2026"
 TARGET_PUSTAKAWAN_JABATAN = "PUSTAKAWAN AHLI PERTAMA"
 TARGET_PUSTAKAWAN_JENIS = "UMUM"
 
-# Features removed by the dual-validation backward pruning pass: zero-support
-# in 2024 (job_dosen_other), zero-participant separation (d4_only_niche: 2 rows,
-# 0 participants in 2024 -> -5.55 explosion), a redundant hub tier, and the
-# hospital-job indicator that caused Kemenkes/Unhas overshoot in joint fits.
+# Features removed by the dual-validation backward pruning pass & domain rules:
+# zero-support in 2024 (job_dosen_other), zero-participant separation
+# (d4_only_niche: 2 rows, 0 participants in 2024 -> -5.55 explosion), redundant
+# hub tier, hospital-job indicator (Kemenkes/Unhas overshoot), and
+# library_islam_or_multi (under BKN nomenclature parity, library-science
+# variants are equivalent rather than a separate lower-demand discipline).
 PRUNED_FEATURE_NAMES = (
     "job_nakes",
     "tier_regional_hub",
     "job_dosen_other",
     "d4_only_niche",
+    "library_islam_or_multi",
 )
 SELECTED_FEATURE_NAMES = [
     name for name in FEATURE_NAMES if name not in set(PRUNED_FEATURE_NAMES)

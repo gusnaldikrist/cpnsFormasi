@@ -219,16 +219,42 @@ def build_weights(frame: pd.DataFrame) -> np.ndarray:
     return np.clip(weights, 1e-9, None)
 
 
-def count_qualification_majors(text: object) -> int:
-    """Count accepted study programmes in 2024 ``pendidikan_syarat`` or 2026 ``nama_pendidikan``."""
-    value = str(text or "")
-    coded = re.findall(r"\(\d+\)", value)
-    if coded:
-        return max(1, len(coded))
+def _split_qualification_tokens(value: str) -> list[str]:
+    coded_matches = re.findall(r"\(\d+\)[^|;]*", value)
+    if coded_matches:
+        tokens: list[str] = []
+        for match in coded_matches:
+            for chunk in re.split(r"\s*/?\s*(?=\(\d+\))", match):
+                cleaned = re.sub(r"^\s*\(\d+\)\s*", "", chunk).strip()
+                cleaned = re.sub(r"\s+", " ", cleaned)
+                if cleaned:
+                    tokens.append(cleaned)
+        return tokens
     parts = [part.strip() for part in re.split(r"[|;]", value) if part.strip()]
     if len(parts) <= 1 and "/" in value:
         parts = [part.strip() for part in value.split("/") if part.strip()]
-    return max(1, len(parts))
+    return [re.sub(r"\s+", " ", part) for part in parts if part]
+
+
+def count_qualification_majors(text: object) -> int:
+    """Count distinct accepted disciplines in 2024 ``pendidikan_syarat`` or 2026 ``nama_pendidikan``.
+
+    Library-science nomenclature variants (e.g. ``S-1 Perpustakaan``,
+    ``S-1 Ilmu Perpustakaan``, ``S-1 Perpustakaan dan Sains Informasi``,
+    ``S-1 Ilmu Perpustakaan dan Informasi Islam``) are treated as equivalent
+    under BKN nomenclature parity and collapsed to one canonical discipline.
+    """
+    tokens = _split_qualification_tokens(str(text or ""))
+    if not tokens:
+        return 1
+    canonical: set[str] = set()
+    for token in tokens:
+        upper = token.upper()
+        if "PERPUSTAKAAN" in upper:
+            canonical.add("__PERPUSTAKAAN__")
+        else:
+            canonical.add(upper)
+    return max(1, len(canonical))
 
 
 def _quota_series(frame: pd.DataFrame) -> pd.Series:

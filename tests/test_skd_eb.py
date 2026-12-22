@@ -45,6 +45,14 @@ def test_breadth_classification_from_tokens() -> None:
         == "eksklusif_perpus"
     )
     assert (
+        classify_breadth(
+            "D-IV ILMU PERPUSTAKAAN | D-IV PERPUSTAKAAN DIGITAL | "
+            "S-1 ILMU PERPUSTAKAAN | S-1 ILMU INFORMASI DAN PERPUSTAKAAN | "
+            "S-1 ILMU PERPUSTAKAAN DAN INFORMASI ISLAM"
+        )
+        == "eksklusif_perpus"
+    )
+    assert (
         classify_breadth("S-1 ILMU PERPUSTAKAAN ; S-1 HUKUM ; S-1 MANAJEMEN ; S-1 EKONOMI ; S-1 SOSIOLOGI")
         == "serumpun_terbatas"
     )

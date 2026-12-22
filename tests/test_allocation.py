@@ -532,3 +532,45 @@ def test_fit_calibrated_prior_accepts_extended_feature_contract() -> None:
     fitted = fit_calibrated_prior(features, pd.Series(counts), frame["instansi"], ridge=1.0)
     assert set(fitted["coefficients"]) == set(FEATURE_NAMES)
     assert all(np.isfinite(value) for value in fitted["coefficients"].values())
+
+
+def test_library_nomenclature_variants_collapse_to_single_discipline() -> None:
+    from cpns_measure.allocation import count_qualification_majors
+
+    ub_edu = (
+        "S-1 PERPUSTAKAAN | S-1 ILMU PERPUSTAKAAN DAN INFORMASI ISLAM | "
+        "S-1 PERPUSTAKAAN DAN SAINS INFORMASI"
+    )
+    itb_edu = "S-1 ILMU PERPUSTAKAAN"
+    unhas_edu = (
+        "D-IV ILMU PERPUSTAKAAN | D-IV PERPUSTAKAAN DIGITAL | "
+        "S-1 ILMU PERPUSTAKAAN | S-1 ILMU INFORMASI DAN PERPUSTAKAAN | "
+        "S-1 ILMU PERPUSTAKAAN DAN INFORMASI ISLAM"
+    )
+    mixed_edu = (
+        "S-1 ILMU PERPUSTAKAAN | S-1 PERPUSTAKAAN DAN SAINS INFORMASI | S-1 HUKUM"
+    )
+    coded_2024 = (
+        "(5180000) S-1 ILMU PERPUSTAKAAN/ (5190017) S-1 ILMU PERPUSTAKAAN DAN INFORMASI/ "
+        "(9000700) S-1 PERPUSTAKAAN DAN ILMU INFORMASI"
+    )
+
+    assert count_qualification_majors(ub_edu) == 1
+    assert count_qualification_majors(itb_edu) == 1
+    assert count_qualification_majors(unhas_edu) == 1
+    assert count_qualification_majors(mixed_edu) == 2
+    assert count_qualification_majors(coded_2024) == 1
+
+    frame = pd.DataFrame(
+        [
+            _formation("ub", nama_pendidikan=ub_edu, jumlah=2),
+            _formation("itb", nama_pendidikan=itb_edu, jumlah=2),
+            _formation("mixed", nama_pendidikan=mixed_edu, jumlah=2),
+        ]
+    )
+    features = extract_features(frame).set_index(frame["formation_key"])
+    assert features.loc["ub", "log_breadth"] == pytest.approx(features.loc["itb", "log_breadth"])
+    assert features.loc["ub", "library_exclusive"] == 1.0
+    assert features.loc["itb", "library_exclusive"] == 1.0
+    assert features.loc["mixed", "library_exclusive"] == 0.0
+    assert features.loc["mixed", "log_breadth"] > features.loc["ub", "log_breadth"]

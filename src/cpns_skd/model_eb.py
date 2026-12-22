@@ -98,12 +98,23 @@ def _is_perpus_family_token(token: str) -> bool:
 
 
 def classify_breadth(qualification: Any) -> str:
-    """Classify major-eligibility breadth from qualification tokens."""
+    """Classify major-eligibility breadth from qualification tokens.
+
+    Library-science nomenclature variants are collapsed to one canonical
+    discipline under BKN nomenclature parity so multi-variant library-only
+    formations remain ``eksklusif_perpus``.
+    """
     tokens = qualification_tokens(qualification)
     joined = " ".join(tokens).upper()
-    if not tokens or "SEMUA JURUSAN" in joined or len(tokens) >= 9:
+    if not tokens or "SEMUA JURUSAN" in joined:
         return "lintas_jurusan_lebar"
-    if len(tokens) <= 3 and all(_is_perpus_family_token(token) for token in tokens):
+    canonical = {
+        "__PERPUSTAKAAN__" if "PERPUSTAKAAN" in token.upper() else token.upper()
+        for token in tokens
+    }
+    if len(canonical) >= 9:
+        return "lintas_jurusan_lebar"
+    if len(canonical) <= 3 and all(_is_perpus_family_token(token) for token in tokens):
         return "eksklusif_perpus"
     return "serumpun_terbatas"
 
