@@ -12,31 +12,45 @@ import json
 import math
 from pathlib import Path
 
-import duckdb
-import numpy as np
 import pandas as pd
 from scipy import stats
 
+from .allocation import (
+    DEFAULT_ALLOCATION_ARTIFACT,
+    EXTERNAL_TUNED_ALLOCATION_ARTIFACT,
+    EXTERNAL_TUNED_PRIOR_VERSION,
+    LEGACY_PRIOR_VERSION,
+    PRIOR_VERSION,
+    allocate_formation_group,
+    load_prior_artifact,
+)
 from .config import ESTIMATE_DIR, REPO_ROOT, latest_official_snapshot
 from .store import connect, finish_run, start_run
 
-PRIOR_VERSION = "allocation/1.0.0"
-EDUCATION_WEIGHT = [
-    ("SMA", 1.4),
-    ("SMK", 1.4),
-    ("D-III", 1.0),
-    ("D-IV", 1.0),
-    ("S-1", 1.0),
-    ("S-2", 0.7),
-    ("S-3", 0.5),
-    ("DOKTER", 0.8),
-]
-JENIS_WEIGHT = {
-    "UMUM": 1.0,
-    "PENYANDANG DISABILITAS": 0.35,
-    "PUTRA/PUTRI PAPUA": 0.25,
-    "CUMLAUDE": 0.5,
-}
+
+def validate_prior_track(
+    prior: dict | None,
+    *,
+    output_dir: Path,
+    allow_experimental_dual_track: bool,
+    default_estimate_dir: Path = ESTIMATE_DIR,
+) -> str:
+    """Guard experimental dual-track artifacts from contaminating BKN-only outputs."""
+    if prior is None:
+        return "legacy_fallback"
+    if prior.get("version") == EXTERNAL_TUNED_PRIOR_VERSION:
+        if not allow_experimental_dual_track:
+            raise ValueError(
+                "allocation/3.0.0-ext2026 is experimental dual-track; pass "
+                "--allow-experimental-dual-track with a separate --out directory"
+            )
+        if output_dir.resolve() == default_estimate_dir.resolve():
+            raise ValueError(
+                "experimental dual-track estimate must use a separate --out directory "
+                "(not data/estimates)"
+            )
+        return "experimental_dual_track_ext2026"
+    return "official"
 
 
 def split_formations_by_aggregate_coverage(
@@ -61,34 +75,6 @@ def instance_interval(n: int, q: int) -> tuple[float, float]:
     low = 0.0 if n == 0 else stats.gamma.ppf(0.025, n + 0.5, scale=1.0) / q
     high = stats.gamma.ppf(0.975, n + 0.5, scale=1.0) / q
     return float(low), float(high)
-
-
-def education_weight(text: str) -> float:
-    upper = (text or "").upper()
-    for token, weight in EDUCATION_WEIGHT:
-        if token in upper:
-            return weight
-    return 1.0
-
-
-def location_weight(text: str) -> float:
-    upper = (text or "").upper()
-    weight = 1.0
-    if "JAKARTA" in upper:
-        weight *= 1.25
-    if any(token in upper for token in ("KECAMATAN", "PUSKESMAS", "POSYANDU", "DESA")):
-        weight *= 0.85
-    return weight
-
-
-def build_weights(frame: pd.DataFrame) -> np.ndarray:
-    base = np.power(frame["jumlah"].to_numpy(dtype=float), 0.6)
-    jenis = frame["jenis_formasi"].str.upper().map(lambda value: JENIS_WEIGHT.get(value, 1.0)).to_numpy()
-    pendidikan = frame["nama_pendidikan"].map(education_weight).to_numpy()
-    lokasi = frame["lokasi_formasi"].map(location_weight).to_numpy()
-    weights = base * jenis * pendidikan * lokasi
-    weights[~np.isfinite(weights)] = 1.0
-    return np.clip(weights, 1e-9, None)
 
 
 def cell(value: object) -> str:
@@ -133,6 +119,7 @@ def render_markdown(summary: dict, instance: pd.DataFrame, candidates: pd.DataFr
 - As-of: `{summary['as_of_wib']}` (fase pendaftaran)
 - Profil: `{summary['profile']}`
 - Metode: `{summary['method']}`
+- Prior alokasi: `{summary.get('prior_version', PRIOR_VERSION)}`
 - Rasio nasional (instansi beragregat resmi): **{summary['national_ratio']:.2f}** pelamar/kursi
 - Kandidat shortlist: {summary['candidates']}; berstatus serial: {summary['serial']}
 
@@ -172,15 +159,50 @@ def main() -> None:
     parser.add_argument("--top", type=int, default=30)
     parser.add_argument("--per-instansi", type=int, default=3, help="batasi kandidat per instansi agar tabel beragam")
     parser.add_argument("--concentration", type=float, default=1.0, help="prior strength in units of instance total")
+    parser.add_argument(
+        "--prior-artifact",
+        type=Path,
+        default=None,
+        help="allocation reference artifact (default: official 3.0.0; ext2026 with --prior-track ext2026)",
+    )
+    parser.add_argument(
+        "--prior-track",
+        choices=("official", "ext2026"),
+        default="official",
+        help="official BKN-only 3.0.0 or strictly separated experimental 3.0.0-ext2026",
+    )
+    parser.add_argument(
+        "--allow-experimental-dual-track",
+        action="store_true",
+        help="required to use allocation/3.0.0-ext2026 with a separate --out directory",
+    )
     parser.add_argument("--seed", type=int, default=20261204)
     parser.add_argument("--out", type=Path, default=ESTIMATE_DIR)
     args = parser.parse_args()
+
+    prior_path = args.prior_artifact
+    if prior_path is None:
+        prior_path = (
+            EXTERNAL_TUNED_ALLOCATION_ARTIFACT
+            if args.prior_track == "ext2026"
+            else DEFAULT_ALLOCATION_ARTIFACT
+        )
+    prior = load_prior_artifact(prior_path)
+    try:
+        prior_track = validate_prior_track(
+            prior,
+            output_dir=args.out,
+            allow_experimental_dual_track=args.allow_experimental_dual_track,
+        )
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    prior_version = str(prior["version"]) if prior is not None else LEGACY_PRIOR_VERSION
 
     con = connect(args.db)
     formations = con.execute(
         """
         SELECT formation_key, instansi, nama_jabatan, lokasi_formasi,
-               jenis_formasi, nama_pendidikan, jumlah
+               jenis_formasi, nama_pendidikan, group_pendidikan, jumlah
         FROM v_latest_formation
         WHERE jumlah > 0
         """
@@ -232,20 +254,25 @@ def main() -> None:
 
     run_id = start_run(con, "estimate", args.as_of)
     inputs = formations.sort_values("formation_key").to_csv(index=False) + args.as_of + str(args.concentration)
+    if prior is not None:
+        inputs += prior_version + hashlib.sha256(prior_path.read_bytes()).hexdigest()
     inputs_hash = hashlib.sha256(inputs.encode()).hexdigest()
 
     estimates: list[dict] = []
     for instansi, group in formations.groupby("instansi", sort=False):
         total = int(instance.loc[instance["instansi"] == instansi, "pemilih_formasi"].iloc[0])
-        weights = build_weights(group)
-        alpha = args.concentration * total * weights / weights.sum()
-        alpha_total = alpha.sum()
-        point = total * alpha / alpha_total
-        low = total * stats.beta.ppf(0.025, alpha, alpha_total - alpha)
-        high = total * stats.beta.ppf(0.975, alpha, alpha_total - alpha)
-        low = np.minimum(low, point)
-        high = np.maximum(high, point)
-        for row, p, lo, hi in zip(group.itertuples(index=False), point, low, high):
+        allocated = allocate_formation_group(
+            group,
+            total,
+            prior_artifact=prior,
+            concentration=args.concentration,
+        )
+        for row, p, lo, hi in zip(
+            group.itertuples(index=False),
+            allocated["point"].to_numpy(),
+            allocated["ci_low"].to_numpy(),
+            allocated["ci_high"].to_numpy(),
+        ):
             estimates.append(
                 {
                     "run_id": run_id,
@@ -257,7 +284,7 @@ def main() -> None:
                     "ci_high": float(hi),
                     "method": "allocation",
                     "inputs_hash": inputs_hash,
-                    "prior_version": PRIOR_VERSION,
+                    "prior_version": prior_version,
                     "instansi": row.instansi,
                     "nama_jabatan": row.nama_jabatan,
                     "lokasi_formasi": row.lokasi_formasi,
@@ -358,6 +385,23 @@ def main() -> None:
         "per_instansi": args.per_instansi,
         "national_ratio": args.expected_pemilih / int(formations["jumlah"].sum()),
         "method": "allocation (prior-driven); no direct formation counts",
+        "prior_version": prior_version,
+        "prior_track": prior_track,
+        "prior_artifact": str(prior_path) if prior is not None else None,
+        "overdispersion_q_low": (
+            float(prior["overdispersion"]["q_low"]) if prior is not None else None
+        ),
+        "overdispersion_q_high": (
+            float(prior["overdispersion"]["q_high"]) if prior is not None else None
+        ),
+        "overdispersion_stratified": bool(
+            prior is not None and isinstance(prior["overdispersion"].get("strata"), dict)
+        ),
+        "overdispersion_strata": (
+            len(prior["overdispersion"]["strata"])
+            if prior is not None and isinstance(prior["overdispersion"].get("strata"), dict)
+            else 0
+        ),
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     (args.out / "summary.md").write_text(render_markdown(summary, instance, candidates), encoding="utf-8")

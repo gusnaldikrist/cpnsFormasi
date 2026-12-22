@@ -39,19 +39,35 @@ def main() -> None:
     slope, intercept = np.polyfit(x, y, 1)
     linear = slope * target + intercept
     growth = np.polyfit(x, np.log(y), 1)[0]
-    exponential = float(y[-1] * np.exp(growth * (target - x[-1])))
+    rem_days = max(0.0, target - x[-1])
+    exponential = float(y[-1] * np.exp(growth * rem_days))
+    if len(x) >= 2 and x[-1] > x[-2] and y[-2] > 0:
+        recent_exp = float(y[-1] * ((y[-1] / y[-2]) ** (rem_days / (x[-1] - x[-2]))))
+    else:
+        recent_exp = exponential
+
+    high_cap = max(float(CAP), exponential, recent_exp)
+    scenario_low = max(float(y[-1]), float(linear))
+    scenario_mid = min(high_cap, max(float(y[-1]), exponential))
 
     result = {
         "as_of_wib": points[-1][0],
         "close_wib": CLOSE.isoformat(),
         "observed_last": int(y[-1]),
-        "scenario_low_linear": int(max(y[-1], linear)),
-        "scenario_mid": int(min(CAP, max(y[-1], exponential))),
-        "scenario_high_cap": CAP,
+        "scenario_low_linear": int(scenario_low),
+        "scenario_mid": int(scenario_mid),
+        "scenario_high_cap": int(high_cap),
         "daily_linear_increment": round(float(slope), 1),
         "daily_log_growth": round(float(growth), 4),
         "n_points": len(points),
-        "method": f"{len(points)} titik total resmi; ekstrapolasi linear/eksponensial, cap proyeksi BKN 3 juta",
+        "method": (
+            f"{len(points)} titik total resmi; ekstrapolasi linear/eksponensial"
+            + (
+                " (observed > cap 3 juta; high memakai eksponensial/laju akhir)"
+                if y[-1] >= CAP
+                else ", cap proyeksi BKN 3 juta"
+            )
+        ),
         "status": "asumsi yang harus diuji",
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)

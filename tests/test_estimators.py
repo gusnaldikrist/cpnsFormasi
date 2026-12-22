@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 
 from cpns_measure.capture_recapture import chapman
-from cpns_measure.estimate import instance_interval, build_weights, split_formations_by_aggregate_coverage
+from cpns_measure.allocation import build_weights
+from cpns_measure.estimate import instance_interval, split_formations_by_aggregate_coverage
 import pandas as pd
 
 
