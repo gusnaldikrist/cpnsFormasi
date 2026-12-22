@@ -1,0 +1,595 @@
+{
+  "version": "allocation/4.0.0-ext2026",
+  "created_at": "2026-12-22T15:03:49+07:00",
+  "generated_by": "cpns_measure.ext2026_v4",
+  "description": "Experimental dual-track hurdle allocation prior with 2024 recency decay and EB-shrunk 2026 job-family multipliers (leak-free OOF-PTN validation).",
+  "provenance": {
+    "external_data_used": true,
+    "zero_pii": true,
+    "recency_decay": 0.25,
+    "shrinkage_n": 15.0,
+    "skd_db": "data/skd/skd_hist.duckdb",
+    "cycle": 2024,
+    "quota_context_2026_national": true
+  },
+  "external_provenance": {
+    "source_status": "unverified_external_submit_18dec",
+    "source_sha256": "1709eab512f888b354a1f663a2360e2a75aea2a280eb1c1a8afdd84b00262ee5",
+    "kemenkum_sha256": "2625b0f1a2323deaf0bc564f9747872f23e2ef4673254d1ed0ec956a6e529456",
+    "sources": [
+      "data/external/kemendiktisaintek_submit_20261218.xlsx",
+      "data/external/kemenkum_submit_20261220.csv"
+    ]
+  },
+  "model": {
+    "feature_names": [
+      "log_quota",
+      "log_breadth",
+      "is_library",
+      "library_exclusive",
+      "edu_s1",
+      "edu_d4",
+      "edu_d3",
+      "edu_s2",
+      "edu_s3",
+      "edu_specialist",
+      "edu_profesi",
+      "edu_sma",
+      "tier_java_flagship",
+      "tier_regional_flagship",
+      "tier_high_barrier",
+      "tier_central_ministry",
+      "is_rs_unit",
+      "is_garuda_unit",
+      "region_pusat_jabodetabek",
+      "region_jawa_bali",
+      "region_sumatera",
+      "region_kalimantan_sulawesi",
+      "region_nt_maluku_papua",
+      "jenis_lulusan_terbaik",
+      "jenis_disabilitas",
+      "jenis_papua",
+      "jenis_kalimantan",
+      "job_dosen_aa",
+      "job_dosen_lektor",
+      "job_pustakawan",
+      "job_arsiparis",
+      "job_analis_admin",
+      "job_terampil",
+      "job_pelaksana_umum",
+      "is_upt_perpus",
+      "is_non_upt_perpus",
+      "log_same_jab_reg_count",
+      "discipline_seat_scarcity",
+      "province_supply_density"
+    ],
+    "coefficients": {
+      "log_quota": 1.0172546587434366,
+      "log_breadth": 0.3713717489003295,
+      "is_library": -0.6720150730720661,
+      "library_exclusive": -0.6399285319303043,
+      "edu_s1": 1.2097365677050234,
+      "edu_d4": 0.5920923259117664,
+      "edu_d3": 0.6052321457158503,
+      "edu_s2": 1.8524466764094576,
+      "edu_s3": 1.6341896231915785,
+      "edu_specialist": -1.8277280026932126,
+      "edu_profesi": 0.9684278802402697,
+      "edu_sma": 2.167242350869659,
+      "tier_java_flagship": -0.06380758194343542,
+      "tier_regional_flagship": -0.03625034435892926,
+      "tier_high_barrier": -0.5727449625202248,
+      "tier_central_ministry": -0.33768525176155456,
+      "is_rs_unit": -0.06428207765800543,
+      "is_garuda_unit": -1.9937635482994014,
+      "region_pusat_jabodetabek": 0.31264382488909936,
+      "region_jawa_bali": 0.5569540565583267,
+      "region_sumatera": 0.42776491599291555,
+      "region_kalimantan_sulawesi": 0.17340269138234038,
+      "region_nt_maluku_papua": -0.3878173029885922,
+      "jenis_lulusan_terbaik": -0.7327819696760283,
+      "jenis_disabilitas": -2.3356623886819943,
+      "jenis_papua": -1.7088383787292736,
+      "jenis_kalimantan": -0.6418820832449792,
+      "job_dosen_aa": -1.8002039979404987,
+      "job_dosen_lektor": -2.8203333388721465,
+      "job_pustakawan": 1.2368830540790718,
+      "job_arsiparis": 0.2627427447460659,
+      "job_analis_admin": 0.3831260639012127,
+      "job_terampil": -0.051951153123888226,
+      "job_pelaksana_umum": 2.035439997006962,
+      "is_upt_perpus": -0.12239807560632916,
+      "is_non_upt_perpus": -0.3542998458574127,
+      "log_same_jab_reg_count": -0.2489380658522225,
+      "discipline_seat_scarcity": 0.07125139910348115,
+      "province_supply_density": 0.2942796963939386
+    },
+    "intercept": -0.8374560278411032,
+    "ridge": 1.0,
+    "n_formations": 19581,
+    "n_groups": 22
+  },
+  "hurdle_stage1": {
+    "model_type": "logistic_l2",
+    "feature_names": [
+      "log_quota",
+      "log_breadth",
+      "is_library",
+      "library_exclusive",
+      "edu_s1",
+      "edu_d4",
+      "edu_d3",
+      "edu_s2",
+      "edu_s3",
+      "edu_specialist",
+      "edu_profesi",
+      "edu_sma",
+      "tier_java_flagship",
+      "tier_regional_flagship",
+      "tier_high_barrier",
+      "tier_central_ministry",
+      "is_rs_unit",
+      "is_garuda_unit",
+      "region_pusat_jabodetabek",
+      "region_jawa_bali",
+      "region_sumatera",
+      "region_kalimantan_sulawesi",
+      "region_nt_maluku_papua",
+      "jenis_lulusan_terbaik",
+      "jenis_disabilitas",
+      "jenis_papua",
+      "jenis_kalimantan",
+      "job_dosen_aa",
+      "job_dosen_lektor",
+      "job_pustakawan",
+      "job_arsiparis",
+      "job_analis_admin",
+      "job_terampil",
+      "job_pelaksana_umum",
+      "is_upt_perpus",
+      "is_non_upt_perpus",
+      "log_same_jab_reg_count",
+      "discipline_seat_scarcity",
+      "province_supply_density"
+    ],
+    "coefficients": {
+      "log_quota": 1.0904824252312442,
+      "log_breadth": 0.29856369070693606,
+      "is_library": -0.11359799683375615,
+      "library_exclusive": 0.21461615242137883,
+      "edu_s1": 0.38005860677307407,
+      "edu_d4": -0.19311816266484025,
+      "edu_d3": -2.538132804904064,
+      "edu_s2": -0.22994693131635377,
+      "edu_s3": -0.06276376030927028,
+      "edu_specialist": -2.7005952720171282,
+      "edu_profesi": 0.49456873435446247,
+      "edu_sma": 1.3416392633519436,
+      "tier_java_flagship": -0.004479946124504396,
+      "tier_regional_flagship": 0.5451378721538037,
+      "tier_high_barrier": -0.408366537806623,
+      "tier_central_ministry": -0.6603563877250361,
+      "is_rs_unit": 0.15602290436297486,
+      "is_garuda_unit": -1.7553710823643423,
+      "region_pusat_jabodetabek": 1.0449780970130331,
+      "region_jawa_bali": 1.2541062281588367,
+      "region_sumatera": 0.9789031420924235,
+      "region_kalimantan_sulawesi": 0.8614999588316201,
+      "region_nt_maluku_papua": 0.14370679835318192,
+      "jenis_lulusan_terbaik": -1.066926028124892,
+      "jenis_disabilitas": -3.230689723148582,
+      "jenis_papua": -1.7249514481721613,
+      "jenis_kalimantan": -1.2456806188400353,
+      "job_dosen_aa": -0.16606016388680994,
+      "job_dosen_lektor": -2.177803254911847,
+      "job_pustakawan": -0.25136616526663796,
+      "job_arsiparis": -0.6169606571588073,
+      "job_analis_admin": 0.22528281971181705,
+      "job_terampil": 1.352956873095548,
+      "job_pelaksana_umum": 2.5574647074680814,
+      "is_upt_perpus": -0.5428245710354744,
+      "is_non_upt_perpus": 0.2859560372698178,
+      "log_same_jab_reg_count": -0.29028072294244023,
+      "discipline_seat_scarcity": -0.02838635146645249,
+      "province_supply_density": 0.32943144862716645
+    },
+    "intercept": 2.0538822273229984,
+    "ridge": 2.0,
+    "optimizer": {
+      "method": "L-BFGS-B",
+      "success": true,
+      "iterations": 85,
+      "objective": 12210.79537253842
+    },
+    "n_formations": 27401,
+    "n_positive": 19581,
+    "n_zero": 7820,
+    "positive_rate": 0.7146089558775227
+  },
+  "job_family_calibration": {
+    "shrinkage_n": 15.0,
+    "bounds": [
+      0.35,
+      3.5
+    ],
+    "multipliers": {
+      "analis_admin": 1.26723,
+      "arsiparis": 1.039904,
+      "dosen_aa": 0.797627,
+      "dosen_lektor": 1.027246,
+      "nakes": 1.058362,
+      "other": 1.414603,
+      "pelaksana_umum": 0.482657,
+      "pustakawan": 1.139409,
+      "terampil": 0.90859
+    },
+    "diagnostics": {
+      "analis_admin": {
+        "n_rows": 85,
+        "actual_total": 7435.0,
+        "predicted_total": 5626.97,
+        "raw_ratio": 1.3213,
+        "shrunk_multiplier": 1.2672
+      },
+      "arsiparis": {
+        "n_rows": 82,
+        "actual_total": 1997.0,
+        "predicted_total": 1906.67,
+        "raw_ratio": 1.0474,
+        "shrunk_multiplier": 1.0399
+      },
+      "dosen_aa": {
+        "n_rows": 4564,
+        "actual_total": 13059.0,
+        "predicted_total": 16384.48,
+        "raw_ratio": 0.797,
+        "shrunk_multiplier": 0.7976
+      },
+      "dosen_lektor": {
+        "n_rows": 1443,
+        "actual_total": 1129.0,
+        "predicted_total": 1098.75,
+        "raw_ratio": 1.0275,
+        "shrunk_multiplier": 1.0272
+      },
+      "nakes": {
+        "n_rows": 113,
+        "actual_total": 10251.0,
+        "predicted_total": 9613.06,
+        "raw_ratio": 1.0664,
+        "shrunk_multiplier": 1.0584
+      },
+      "other": {
+        "n_rows": 529,
+        "actual_total": 13412.0,
+        "predicted_total": 9388.32,
+        "raw_ratio": 1.4286,
+        "shrunk_multiplier": 1.4146
+      },
+      "pelaksana_umum": {
+        "n_rows": 34,
+        "actual_total": 306.0,
+        "predicted_total": 3283.26,
+        "raw_ratio": 0.0932,
+        "shrunk_multiplier": 0.4827
+      },
+      "pustakawan": {
+        "n_rows": 50,
+        "actual_total": 1279.0,
+        "predicted_total": 1079.41,
+        "raw_ratio": 1.1849,
+        "shrunk_multiplier": 1.1394
+      },
+      "terampil": {
+        "n_rows": 354,
+        "actual_total": 4635.0,
+        "predicted_total": 5122.07,
+        "raw_ratio": 0.9049,
+        "shrunk_multiplier": 0.9086
+      }
+    }
+  },
+  "overdispersion": {
+    "distribution": "stratified_multiplicative_oof_quantiles",
+    "q_low": 0.16702205259529043,
+    "q_high": 19.925379445677137,
+    "ci_level": 0.95,
+    "estimation": "stratified_equal_tailed_empirical_oof_ratio_quantiles",
+    "formula": "per-stratum ci_low = point * q_low[stratum]; ci_high = min(total, point * q_high[stratum])",
+    "strata_method": "predicted_share_tier",
+    "share_tier_edges": [
+      1e-06,
+      1e-05,
+      0.0001,
+      0.001
+    ],
+    "minimum_samples": 50,
+    "shrinkage_pseudo_count": 200.0,
+    "fallback": "global_quantiles",
+    "global": {
+      "q_low": 0.16702205259529043,
+      "q_high": 19.925379445677137,
+      "n_samples": 4817
+    },
+    "strata": {
+      "tier_0": {
+        "q_low": 1.0,
+        "q_high": 323.0630266422459,
+        "n_samples": 102,
+        "source": "stratum_shrunk",
+        "shrunk": true
+      },
+      "tier_1": {
+        "q_low": 1.0,
+        "q_high": 22.607449513945856,
+        "n_samples": 420,
+        "source": "stratum_shrunk",
+        "shrunk": true
+      },
+      "tier_2": {
+        "q_low": 0.2615822171759077,
+        "q_high": 9.14626127306034,
+        "n_samples": 3041,
+        "source": "stratum_shrunk",
+        "shrunk": true
+      },
+      "tier_3": {
+        "q_low": 0.09871178471541875,
+        "q_high": 7.288156774551825,
+        "n_samples": 1094,
+        "source": "stratum_shrunk",
+        "shrunk": true
+      },
+      "tier_4": {
+        "q_low": 0.11177517091271746,
+        "q_high": 12.946707980347774,
+        "n_samples": 160,
+        "source": "stratum_shrunk",
+        "shrunk": true
+      }
+    }
+  },
+  "validation": {
+    "protocol": "leak_free_group_kfold_5_parent_unit_global_norm",
+    "oof_ptn_5fold_v4_ext2026": {
+      "label": "OOF-PTN 5-fold v4-ext2026",
+      "n_rows": 7254,
+      "n_positive": 4817,
+      "n_zero": 2437,
+      "actual_total": 53503.0,
+      "predicted_total": 53503.0,
+      "median_mult_error": 2.01404154734509,
+      "within_20pct": 15.133900768112934,
+      "within_50pct": 40.27402947892879,
+      "within_2x_pct": 49.57442391529998,
+      "over_3x_pct": 28.399418725347726,
+      "over_5x_pct": 13.95059165455678,
+      "rmsle": 0.8110252898512544,
+      "spearman": 0.6004532121151128,
+      "zero_mass_leakage": {
+        "predicted_total": 53503.0,
+        "zero_applicant_rows": 2437,
+        "zero_applicant_predicted_total": 3682.5849057798678,
+        "zero_applicant_mass_share": 0.06882950312655119,
+        "active_predicted_total": 49820.41509422012
+      },
+      "coverage95_positive": 0.9543284201785344,
+      "lower_miss_rate_positive": 0.025534565082001245,
+      "upper_miss_rate_positive": 0.020137014739464398
+    },
+    "ext2026_v3_ext2026_insample_ref": {
+      "label": "Ext2026 in-sample v3-ext2026",
+      "n_rows": 7254,
+      "n_positive": 4817,
+      "n_zero": 2437,
+      "actual_total": 53503.0,
+      "predicted_total": 53502.99999999999,
+      "median_mult_error": 2.010499159576624,
+      "within_20pct": 15.216940004151963,
+      "within_50pct": 39.29831845547021,
+      "within_2x_pct": 49.80278181440731,
+      "over_3x_pct": 30.371600581274656,
+      "over_5x_pct": 12.123728461698152,
+      "rmsle": 0.8964899262212233,
+      "spearman": 0.6005816561611836,
+      "zero_mass_leakage": {
+        "predicted_total": 53502.99999999999,
+        "zero_applicant_rows": 2437,
+        "zero_applicant_predicted_total": 5095.14435483169,
+        "zero_applicant_mass_share": 0.0952310030247218,
+        "active_predicted_total": 48407.8556451683
+      }
+    },
+    "pustakawan_44_oof_v4_ext2026": {
+      "label": "P44 OOF v4-ext2026",
+      "n_rows": 44,
+      "n_positive": 38,
+      "n_zero": 6,
+      "actual_total": 1265.0,
+      "predicted_total": 1096.4388850908167,
+      "median_mult_error": 1.5601854651333746,
+      "within_20pct": 18.421052631578945,
+      "within_50pct": 65.78947368421053,
+      "within_2x_pct": 76.31578947368422,
+      "over_3x_pct": 13.157894736842104,
+      "over_5x_pct": 10.526315789473683,
+      "rmsle": 0.8506644285720453,
+      "spearman": 0.75252501956132,
+      "zero_mass_leakage": {
+        "predicted_total": 1096.4388850908167,
+        "zero_applicant_rows": 6,
+        "zero_applicant_predicted_total": 26.448678073048526,
+        "zero_applicant_mass_share": 0.02412234592615512,
+        "active_predicted_total": 1069.9902070177684
+      },
+      "spot_checks": {
+        "UB": {
+          "n_rows": 1,
+          "actual": 179.0,
+          "predicted": 107.23837517465105,
+          "ratio": 0.5990970680148103
+        },
+        "Unhas": {
+          "n_rows": 1,
+          "actual": 164.0,
+          "predicted": 96.40993518236735,
+          "ratio": 0.5878654584290692
+        },
+        "ITERA": {
+          "n_rows": 1,
+          "actual": 80.0,
+          "predicted": 43.76745876261147,
+          "ratio": 0.5470932345326434
+        },
+        "UNESA": {
+          "n_rows": 5,
+          "actual": 127.0,
+          "predicted": 156.7153387967733,
+          "ratio": 1.2339790456438842
+        },
+        "ITB": {
+          "n_rows": 1,
+          "actual": 73.0,
+          "predicted": 51.3126963631911,
+          "ratio": 0.702913648810837
+        },
+        "USU": {
+          "n_rows": 1,
+          "actual": 64.0,
+          "predicted": 33.805041495934994,
+          "ratio": 0.5282037733739843
+        }
+      }
+    },
+    "pustakawan_44_v3_ext2026_insample_ref": {
+      "label": "P44 in-sample v3-ext2026",
+      "n_rows": 44,
+      "n_positive": 38,
+      "n_zero": 6,
+      "actual_total": 1265.0,
+      "predicted_total": 811.5400681101436,
+      "median_mult_error": 1.7890122751613462,
+      "within_20pct": 15.789473684210526,
+      "within_50pct": 52.63157894736842,
+      "within_2x_pct": 63.1578947368421,
+      "over_3x_pct": 13.157894736842104,
+      "over_5x_pct": 5.263157894736842,
+      "rmsle": 0.7922914763581603,
+      "spearman": 0.8193593936711702,
+      "zero_mass_leakage": {
+        "predicted_total": 811.5400681101436,
+        "zero_applicant_rows": 6,
+        "zero_applicant_predicted_total": 20.69686828633242,
+        "zero_applicant_mass_share": 0.02550319953336353,
+        "active_predicted_total": 790.8431998238111
+      },
+      "spot_checks": {
+        "UB": {
+          "n_rows": 1,
+          "actual": 179.0,
+          "predicted": 79.42636709466822,
+          "ratio": 0.4437227211992638
+        },
+        "Unhas": {
+          "n_rows": 1,
+          "actual": 164.0,
+          "predicted": 52.27763198865902,
+          "ratio": 0.31876604871133546
+        },
+        "ITERA": {
+          "n_rows": 1,
+          "actual": 80.0,
+          "predicted": 36.373124817659914,
+          "ratio": 0.4546640602207489
+        },
+        "UNESA": {
+          "n_rows": 5,
+          "actual": 127.0,
+          "predicted": 111.90771109182549,
+          "ratio": 0.8811630794631928
+        },
+        "ITB": {
+          "n_rows": 1,
+          "actual": 73.0,
+          "predicted": 38.83505089851252,
+          "ratio": 0.5319869986097605
+        },
+        "USU": {
+          "n_rows": 1,
+          "actual": 64.0,
+          "predicted": 34.99391083694274,
+          "ratio": 0.5467798568272303
+        }
+      }
+    },
+    "kemenkum_oof_v4_ext2026": {
+      "label": "Kemenkum out-of-agency v4-ext2026",
+      "n_rows": 23,
+      "n_positive": 23,
+      "n_zero": 0,
+      "actual_total": 201035.0,
+      "predicted_total": 201034.99999999997,
+      "median_mult_error": 2.705658339240106,
+      "within_20pct": 8.695652173913043,
+      "within_50pct": 26.08695652173913,
+      "within_2x_pct": 47.82608695652174,
+      "over_3x_pct": 43.47826086956522,
+      "over_5x_pct": 8.695652173913043,
+      "rmsle": 1.0902540544717876,
+      "spearman": 0.7677865612648223,
+      "zero_mass_leakage": {
+        "predicted_total": 201034.99999999997,
+        "zero_applicant_rows": 0,
+        "zero_applicant_predicted_total": 0.0,
+        "zero_applicant_mass_share": 0.0,
+        "active_predicted_total": 201034.99999999997
+      }
+    },
+    "kemenkum_insample_v4_ext2026": {
+      "label": "Kemenkum in-sample v4-ext2026",
+      "n_rows": 23,
+      "n_positive": 23,
+      "n_zero": 0,
+      "actual_total": 201035.0,
+      "predicted_total": 201035.00000000012,
+      "median_mult_error": 1.6975758458612842,
+      "within_20pct": 8.695652173913043,
+      "within_50pct": 34.78260869565217,
+      "within_2x_pct": 56.52173913043478,
+      "over_3x_pct": 21.73913043478261,
+      "over_5x_pct": 0.0,
+      "rmsle": 0.819827896707315,
+      "spearman": 0.9407114624505929,
+      "zero_mass_leakage": {
+        "predicted_total": 201035.00000000012,
+        "zero_applicant_rows": 0,
+        "zero_applicant_predicted_total": 0.0,
+        "zero_applicant_mass_share": 0.0,
+        "active_predicted_total": 201035.00000000012
+      }
+    },
+    "kemenkum_insample_v3_ext2026_ref": {
+      "label": "Kemenkum in-sample v3-ext2026",
+      "n_rows": 23,
+      "n_positive": 23,
+      "n_zero": 0,
+      "actual_total": 201035.0,
+      "predicted_total": 201034.9999999999,
+      "median_mult_error": 1.5406948206986264,
+      "within_20pct": 30.434782608695656,
+      "within_50pct": 60.86956521739131,
+      "within_2x_pct": 82.6086956521739,
+      "over_3x_pct": 0.0,
+      "over_5x_pct": 0.0,
+      "rmsle": 0.49430479296216084,
+      "spearman": 0.9278656126482213,
+      "zero_mass_leakage": {
+        "predicted_total": 201034.9999999999,
+        "zero_applicant_rows": 0,
+        "zero_applicant_predicted_total": 0.0,
+        "zero_applicant_mass_share": 0.0,
+        "active_predicted_total": 201034.9999999999
+      }
+    }
+  }
+}

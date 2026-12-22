@@ -21,7 +21,20 @@ from scipy import stats
 from scipy.optimize import minimize
 
 from .config import REPO_ROOT
+from .ext2026_v4 import (
+    EXT2026_V4_PRIOR_VERSION,
+    apply_job_family_multipliers,
+)
+from .gbdt import (
+    GBDT_PRIOR_VERSION,
+    predict_gbdt_hurdle_weights,
+)
+from .hurdle import (
+    HURDLE_PRIOR_VERSION,
+    predict_hurdle_probability,
+)
 from .location import classify_location_region
+from .supply import compute_supply_features, split_qualification_tokens
 
 LEGACY_PRIOR_VERSION = "allocation/1.0.0"
 CALIBRATED_PRIOR_VERSION = "allocation/3.0.0"
@@ -29,6 +42,9 @@ EXTERNAL_TUNED_PRIOR_VERSION = "allocation/3.0.0-ext2026"
 SUPPORTED_CALIBRATED_VERSIONS = (
     CALIBRATED_PRIOR_VERSION,
     EXTERNAL_TUNED_PRIOR_VERSION,
+    HURDLE_PRIOR_VERSION,
+    GBDT_PRIOR_VERSION,
+    EXT2026_V4_PRIOR_VERSION,
 )
 LEGACY_CALIBRATED_VERSIONS = ("allocation/2.2.0",)
 REFERENCE_DIR = REPO_ROOT / "docs" / "measurement" / "reference"
@@ -97,6 +113,10 @@ FEATURE_NAMES = [
     "library_islam_or_multi",
     "d4_only_niche",
     "log_same_jab_reg_count",
+    "discipline_seat_scarcity",
+    "province_supply_density",
+    "local_library_supply",
+    "has_home_discipline_prodi",
 ]
 
 # Feature list frozen on the legacy allocation/2.2.0 artifact. Older artifacts
@@ -219,23 +239,6 @@ def build_weights(frame: pd.DataFrame) -> np.ndarray:
     return np.clip(weights, 1e-9, None)
 
 
-def _split_qualification_tokens(value: str) -> list[str]:
-    coded_matches = re.findall(r"\(\d+\)[^|;]*", value)
-    if coded_matches:
-        tokens: list[str] = []
-        for match in coded_matches:
-            for chunk in re.split(r"\s*/?\s*(?=\(\d+\))", match):
-                cleaned = re.sub(r"^\s*\(\d+\)\s*", "", chunk).strip()
-                cleaned = re.sub(r"\s+", " ", cleaned)
-                if cleaned:
-                    tokens.append(cleaned)
-        return tokens
-    parts = [part.strip() for part in re.split(r"[|;]", value) if part.strip()]
-    if len(parts) <= 1 and "/" in value:
-        parts = [part.strip() for part in value.split("/") if part.strip()]
-    return [re.sub(r"\s+", " ", part) for part in parts if part]
-
-
 def count_qualification_majors(text: object) -> int:
     """Count distinct accepted disciplines in 2024 ``pendidikan_syarat`` or 2026 ``nama_pendidikan``.
 
@@ -244,7 +247,7 @@ def count_qualification_majors(text: object) -> int:
     ``S-1 Ilmu Perpustakaan dan Informasi Islam``) are treated as equivalent
     under BKN nomenclature parity and collapsed to one canonical discipline.
     """
-    tokens = _split_qualification_tokens(str(text or ""))
+    tokens = split_qualification_tokens(str(text or ""))
     if not tokens:
         return 1
     canonical: set[str] = set()
@@ -285,7 +288,12 @@ def _combine_upper_columns(frame: pd.DataFrame, columns: tuple[str, ...], index:
     return combined
 
 
-def extract_features(frame: pd.DataFrame) -> pd.DataFrame:
+def extract_features(
+    frame: pd.DataFrame,
+    *,
+    quota_context: dict[str, Any] | None = None,
+    supply_ref: dict[str, Any] | None = None,
+) -> pd.DataFrame:
     """Deterministic transferable features shared by the 2024 corpus and 2026 formations."""
     idx = frame.index
     lokasi = _upper_text_series(frame, ("lokasi_formasi",), idx)
@@ -474,6 +482,14 @@ def extract_features(frame: pd.DataFrame) -> pd.DataFrame:
     features["jenis_disabilitas"] = (jenis == "PENYANDANG DISABILITAS").astype(float)
     features["jenis_papua"] = jenis.str.contains("PAPUA", regex=False).astype(float)
     features["jenis_kalimantan"] = jenis.str.contains("KALIMANTAN", regex=False).astype(float)
+
+    supply_features = compute_supply_features(
+        frame,
+        quota_context=quota_context,
+        supply_ref=supply_ref,
+    )
+    for col in supply_features.columns:
+        features[col] = supply_features[col]
     return features[FEATURE_NAMES]
 
 
@@ -725,9 +741,51 @@ def resolve_overdispersion_quantiles(
     return q_low, q_high
 
 
-def calibrated_weights(frame: pd.DataFrame, artifact: dict[str, Any]) -> np.ndarray:
-    features = extract_features(frame)
-    weights = calibrated_log_weights(features, artifact)
+def is_experimental_prior_version(version: object) -> bool:
+    """Return True for any experimental dual-track allocation version (e.g. *-ext2026)."""
+    text = str(version or "").strip()
+    return text in (EXTERNAL_TUNED_PRIOR_VERSION, EXT2026_V4_PRIOR_VERSION) or "ext2026" in text
+
+
+def _validate_gbdt_block(block: dict[str, Any], label: str) -> None:
+    features = block.get("feature_names")
+    if not isinstance(features, list) or not features:
+        raise ValueError(f"{label} missing feature_names")
+    if len(set(features)) != len(features):
+        raise ValueError(f"{label} feature_names contains duplicates")
+    unknown = [name for name in features if name not in FEATURE_NAMES]
+    if unknown:
+        raise ValueError(f"{label} has unknown features: {unknown}")
+    for scalar in ("base_score", "learning_rate"):
+        val = block.get(scalar)
+        if not isinstance(val, (int, float)) or not math.isfinite(float(val)):
+            raise ValueError(f"{label} {scalar} must be a finite number")
+    trees = block.get("trees")
+    if not isinstance(trees, list) or not trees:
+        raise ValueError(f"{label} missing trees")
+    if not all(isinstance(tree, dict) for tree in trees):
+        raise ValueError(f"{label} trees must be JSON objects")
+
+
+def calibrated_weights(
+    frame: pd.DataFrame,
+    artifact: dict[str, Any],
+    *,
+    quota_context: dict[str, Any] | None = None,
+) -> np.ndarray:
+    """Compute unnormalized non-negative allocation weights for any supported artifact."""
+    features = extract_features(frame, quota_context=quota_context)
+    version = artifact.get("version")
+    if version == GBDT_PRIOR_VERSION:
+        weights = predict_gbdt_hurdle_weights(features, artifact)
+    else:
+        weights = calibrated_log_weights(features, artifact)
+        if isinstance(artifact.get("hurdle_stage1"), dict):
+            weights = weights * predict_hurdle_probability(features, artifact["hurdle_stage1"])
+        if version == EXT2026_V4_PRIOR_VERSION:
+            weights = apply_job_family_multipliers(
+                frame, weights, artifact.get("job_family_calibration")
+            )
     weights[~np.isfinite(weights)] = 1.0
     return np.clip(weights, 1e-12, None)
 
@@ -752,8 +810,9 @@ def load_prior_artifact(path: Path | str | None) -> dict[str, Any] | None:
     model = artifact.get("model")
     if not isinstance(model, dict):
         raise ValueError("allocation artifact missing model block")
+    is_gbdt = version == GBDT_PRIOR_VERSION
     coefficients = model.get("coefficients")
-    if not isinstance(coefficients, dict):
+    if not is_gbdt and not isinstance(coefficients, dict):
         raise ValueError("allocation artifact missing model.coefficients")
     declared_features = model.get("feature_names")
     if is_legacy_calibrated:
@@ -772,13 +831,24 @@ def load_prior_artifact(path: Path | str | None) -> dict[str, Any] | None:
             raise ValueError(f"allocation artifact has unknown features: {unknown}")
         if len(set(required_features)) != len(required_features):
             raise ValueError("allocation artifact feature_names contains duplicates")
-    missing = [name for name in required_features if name not in coefficients]
-    if missing:
-        raise ValueError(f"allocation artifact missing coefficients: {missing}")
-    for name in required_features:
-        value = coefficients[name]
-        if not isinstance(value, (int, float)) or not math.isfinite(float(value)):
-            raise ValueError(f"allocation coefficient {name} is not finite")
+    if is_gbdt:
+        _validate_gbdt_block(model, "gbdt model")
+        stage1 = artifact.get("hurdle_stage1")
+        if not isinstance(stage1, dict):
+            raise ValueError("gbdt allocation artifact missing hurdle_stage1 block")
+        _validate_gbdt_block(stage1, "gbdt hurdle_stage1")
+        linear_base = model.get("linear_base")
+        if linear_base is not None:
+            if not isinstance(linear_base, dict) or not isinstance(linear_base.get("coefficients"), dict):
+                raise ValueError("gbdt model.linear_base missing coefficients")
+    else:
+        missing = [name for name in required_features if name not in coefficients]
+        if missing:
+            raise ValueError(f"allocation artifact missing coefficients: {missing}")
+        for name in required_features:
+            value = coefficients[name]
+            if not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+                raise ValueError(f"allocation coefficient {name} is not finite")
     if is_legacy_calibrated:
         # Allocation/2.2.0 artifacts predate the v3 domain features. Pad them
         # with zero coefficients so legacy artifacts stay readable with identical logits.
@@ -786,9 +856,10 @@ def load_prior_artifact(path: Path | str | None) -> dict[str, Any] | None:
             if name not in coefficients:
                 coefficients[name] = 0.0
     external_provenance = artifact.get("external_provenance")
-    if version == CALIBRATED_PRIOR_VERSION and external_provenance not in (None, {}):
+    official_versions = (CALIBRATED_PRIOR_VERSION, GBDT_PRIOR_VERSION, HURDLE_PRIOR_VERSION)
+    if version in official_versions and external_provenance not in (None, {}):
         raise ValueError("official allocation artifact must not carry external provenance")
-    if version == EXTERNAL_TUNED_PRIOR_VERSION:
+    if is_experimental_prior_version(version):
         if not isinstance(external_provenance, dict):
             raise ValueError("external-tuned allocation artifact missing external_provenance")
         if external_provenance.get("source_status") != "unverified_external_submit_18dec":
@@ -796,6 +867,35 @@ def load_prior_artifact(path: Path | str | None) -> dict[str, Any] | None:
         digest = external_provenance.get("source_sha256") or external_provenance.get("sha256")
         if not isinstance(digest, str) or len(digest) != 64:
             raise ValueError("external-tuned allocation artifact needs a SHA-256 digest")
+    if version == EXT2026_V4_PRIOR_VERSION:
+        jf_block = artifact.get("job_family_calibration")
+        if not isinstance(jf_block, dict) or not isinstance(jf_block.get("multipliers"), dict):
+            raise ValueError("ext2026 v4 artifact missing job_family_calibration.multipliers")
+        for fam, mult in jf_block["multipliers"].items():
+            if not isinstance(mult, (int, float)) or not math.isfinite(float(mult)) or float(mult) <= 0.0:
+                raise ValueError(f"job_family multiplier {fam!r} must be finite and > 0")
+    if not is_gbdt and (version == HURDLE_PRIOR_VERSION or isinstance(artifact.get("hurdle_stage1"), dict)):
+        stage1 = artifact.get("hurdle_stage1")
+        if not isinstance(stage1, dict):
+            raise ValueError("hurdle allocation artifact missing hurdle_stage1 block")
+        s1_features = stage1.get("feature_names")
+        s1_coeffs = stage1.get("coefficients")
+        if not isinstance(s1_features, list) or not s1_features:
+            raise ValueError("hurdle_stage1 missing feature_names")
+        if len(set(s1_features)) != len(s1_features):
+            raise ValueError("hurdle_stage1 feature_names contains duplicates")
+        unknown_s1 = [name for name in s1_features if name not in FEATURE_NAMES]
+        if unknown_s1:
+            raise ValueError(f"hurdle_stage1 has unknown features: {unknown_s1}")
+        if not isinstance(s1_coeffs, dict):
+            raise ValueError("hurdle_stage1 missing coefficients")
+        for name in s1_features:
+            value = s1_coeffs.get(name)
+            if not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+                raise ValueError(f"hurdle_stage1 coefficient {name} is not finite")
+        intercept = stage1.get("intercept", 0.0)
+        if not isinstance(intercept, (int, float)) or not math.isfinite(float(intercept)):
+            raise ValueError("hurdle_stage1 intercept is not finite")
     overdispersion = artifact.get("overdispersion", {})
     if not isinstance(overdispersion, dict):
         raise ValueError("allocation artifact overdispersion must be a JSON object")
@@ -852,6 +952,7 @@ def allocate_formation_group(
     *,
     prior_artifact: dict[str, Any] | None = None,
     concentration: float = 1.0,
+    quota_context: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
     """Allocate an instance total across formations with intervals.
 
@@ -863,10 +964,7 @@ def allocate_formation_group(
     if total < 0:
         raise ValueError("total must be >= 0")
     if prior_artifact is not None:
-        features = extract_features(frame)
-        weights = calibrated_log_weights(features, prior_artifact)
-        weights[~np.isfinite(weights)] = 1.0
-        weights = np.clip(weights, 1e-12, None)
+        weights = calibrated_weights(frame, prior_artifact, quota_context=quota_context)
         normalized = weights / weights.sum()
         overdispersion = prior_artifact["overdispersion"]
         q_low, q_high = resolve_overdispersion_quantiles(overdispersion, normalized)

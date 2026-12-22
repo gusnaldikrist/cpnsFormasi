@@ -43,6 +43,7 @@ from .allocation import (
     resolve_overdispersion_quantiles,
 )
 from .config import REPO_ROOT, iso_wib
+from .supply import build_cross_agency_quota_table
 
 DEFAULT_SKD_DB = REPO_ROOT / "data" / "skd" / "skd_hist.duckdb"
 DEFAULT_EXTERNAL_BENCHMARK = (
@@ -129,6 +130,10 @@ FEATURE_DEFINITIONS = {
     "library_islam_or_multi": "library qualification includes Islamic nomenclature or multiple variants",
     "d4_only_niche": "library qualification restricted to D-IV only",
     "log_same_jab_reg_count": "log1p count of intra-instance same-job same-region substitutes",
+    "discipline_seat_scarcity": "log(total_national_quota / discipline_national_quota) from public quotas only under BKN library parity",
+    "province_supply_density": "curated PDDikti/BPS 2024 log-relative student supply density index by placement province (0.0 fallback)",
+    "local_library_supply": "log1p count of verified public S-1/D-IV library science programs in the placement province for library formations",
+    "has_home_discipline_prodi": "1.0 when a library formation is placed at a verified PTN hosting an active S-1/D-IV library science program",
 }
 
 
@@ -162,6 +167,18 @@ def _load_corpus(skd_db: Path, cycle: int) -> tuple[pd.DataFrame, int, int]:
     if frame.empty:
         raise ValueError(f"no historical formations for cycle {cycle}")
     return frame, total_rows, int(len(frame))
+
+
+def _load_national_catalog_quota_context(catalog_path: Path) -> dict[str, Any]:
+    """Load public-quota-only cross-agency discipline totals from 2026 catalog."""
+    connection = duckdb.connect(str(catalog_path), read_only=True)
+    try:
+        full_catalog = connection.execute(
+            "SELECT nama_pendidikan, jumlah FROM v_latest_formation"
+        ).df()
+    finally:
+        connection.close()
+    return build_cross_agency_quota_table(full_catalog)
 
 
 def _normalize_match_text(value: object) -> str:
@@ -269,7 +286,10 @@ def load_external_benchmark(
     merged["kuota"] = merged["kebutuhan"]
     merged["peserta"] = merged["pelamar"]
     merged["parent_unit"] = merged["lokasi_formasi_external"].map(_parent_unit_from_location)
-    features = extract_features(merged)
+    features = extract_features(
+        merged,
+        quota_context=_load_national_catalog_quota_context(catalog_path),
+    )
     provenance = {
         "source_path": str(
             path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
@@ -352,7 +372,10 @@ def load_kemenkum_benchmark(
     merged["kuota"] = merged["kebutuhan"]
     merged["peserta"] = merged["submit"]
     merged["parent_unit"] = merged["lokasi_formasi_external"].map(_parent_unit_from_location)
-    features = extract_features(merged)
+    features = extract_features(
+        merged,
+        quota_context=_load_national_catalog_quota_context(catalog_path),
+    )
     provenance = {
         "source_path": str(
             path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
@@ -759,6 +782,8 @@ def _external_metrics(
         & parent_unit.str.contains("Brawijaya", case=False, na=False),
         "pustakawan_itb": target_mask
         & parent_unit.str.contains("Institut Teknologi Bandung", case=False, na=False),
+        "pustakawan_itera": target_mask
+        & parent_unit.str.contains("Institut Teknologi Sumatera", case=False, na=False),
         "pustakawan_unesa": target_mask
         & parent_unit.str.contains("Negeri Surabaya", case=False, na=False),
         "pustakawan_unesa_upt": target_mask

@@ -18,12 +18,15 @@ from scipy import stats
 from .allocation import (
     DEFAULT_ALLOCATION_ARTIFACT,
     EXTERNAL_TUNED_ALLOCATION_ARTIFACT,
-    EXTERNAL_TUNED_PRIOR_VERSION,
     LEGACY_PRIOR_VERSION,
     PRIOR_VERSION,
     allocate_formation_group,
+    is_experimental_prior_version,
     load_prior_artifact,
 )
+from .ext2026_v4 import DEFAULT_EXT2026_V4_ARTIFACT
+from .gbdt import DEFAULT_GBDT_ARTIFACT
+from .supply import build_cross_agency_quota_table
 from .config import ESTIMATE_DIR, REPO_ROOT, latest_official_snapshot
 from .store import connect, finish_run, start_run
 
@@ -38,10 +41,10 @@ def validate_prior_track(
     """Guard experimental dual-track artifacts from contaminating BKN-only outputs."""
     if prior is None:
         return "legacy_fallback"
-    if prior.get("version") == EXTERNAL_TUNED_PRIOR_VERSION:
+    if is_experimental_prior_version(prior.get("version")):
         if not allow_experimental_dual_track:
             raise ValueError(
-                "allocation/3.0.0-ext2026 is experimental dual-track; pass "
+                f"{prior.get('version')} is experimental dual-track; pass "
                 "--allow-experimental-dual-track with a separate --out directory"
             )
         if output_dir.resolve() == default_estimate_dir.resolve():
@@ -167,14 +170,14 @@ def main() -> None:
     )
     parser.add_argument(
         "--prior-track",
-        choices=("official", "ext2026"),
+        choices=("official", "official-v3", "ext2026", "ext2026-v3"),
         default="official",
-        help="official BKN-only 3.0.0 or strictly separated experimental 3.0.0-ext2026",
+        help="official BKN-only (4.0.0 Residual GBDT if promoted, else 3.0.0), official-v3 (archived 3.0.0), or experimental ext2026/ext2026-v3",
     )
     parser.add_argument(
         "--allow-experimental-dual-track",
         action="store_true",
-        help="required to use allocation/3.0.0-ext2026 with a separate --out directory",
+        help="required to use experimental ext2026 artifacts with a separate --out directory",
     )
     parser.add_argument("--seed", type=int, default=20261204)
     parser.add_argument("--out", type=Path, default=ESTIMATE_DIR)
@@ -182,11 +185,25 @@ def main() -> None:
 
     prior_path = args.prior_artifact
     if prior_path is None:
-        prior_path = (
-            EXTERNAL_TUNED_ALLOCATION_ARTIFACT
-            if args.prior_track == "ext2026"
-            else DEFAULT_ALLOCATION_ARTIFACT
-        )
+        if args.prior_track == "ext2026":
+            prior_path = (
+                DEFAULT_EXT2026_V4_ARTIFACT
+                if DEFAULT_EXT2026_V4_ARTIFACT.exists()
+                else EXTERNAL_TUNED_ALLOCATION_ARTIFACT
+            )
+        elif args.prior_track == "ext2026-v3":
+            prior_path = EXTERNAL_TUNED_ALLOCATION_ARTIFACT
+        elif args.prior_track == "official-v3":
+            prior_path = DEFAULT_ALLOCATION_ARTIFACT
+        else:
+            candidate_v4 = load_prior_artifact(DEFAULT_GBDT_ARTIFACT)
+            if (
+                candidate_v4 is not None
+                and candidate_v4.get("promotion_status") == "promoted"
+            ):
+                prior_path = DEFAULT_GBDT_ARTIFACT
+            else:
+                prior_path = DEFAULT_ALLOCATION_ARTIFACT
     prior = load_prior_artifact(prior_path)
     try:
         prior_track = validate_prior_track(
@@ -258,6 +275,7 @@ def main() -> None:
         inputs += prior_version + hashlib.sha256(prior_path.read_bytes()).hexdigest()
     inputs_hash = hashlib.sha256(inputs.encode()).hexdigest()
 
+    quota_context = build_cross_agency_quota_table(formations_all)
     estimates: list[dict] = []
     for instansi, group in formations.groupby("instansi", sort=False):
         total = int(instance.loc[instance["instansi"] == instansi, "pemilih_formasi"].iloc[0])
@@ -266,6 +284,7 @@ def main() -> None:
             total,
             prior_artifact=prior,
             concentration=args.concentration,
+            quota_context=quota_context,
         )
         for row, p, lo, hi in zip(
             group.itertuples(index=False),

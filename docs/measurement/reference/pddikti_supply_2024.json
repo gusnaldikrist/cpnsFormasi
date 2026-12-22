@@ -1,0 +1,332 @@
+{
+  "version": "pddikti-supply/1.0.0",
+  "provenance": {
+    "source": "BPS Statistik Indonesia 2024 / PDDikti Kemdiktisaintek higher-education statistics & official PTN/PTAIN study-program catalogs",
+    "source_url": "https://www.bps.go.id/id/statistics-table/2/MjI1NyMy/jumlah-perguruan-tinggi--dosen--dan-mahasiswa--negeri-dan-swasta--di-bawah-kementerian-pendidikan--kebudayaan--riset--dan-teknologi-menurut-provinsi.html",
+    "source_status": "curated_ordinal_proxy_from_bps_pddikti_2024",
+    "curated_at": "2026-12-22",
+    "notes": "province_supply_density_index is a curated log-scale ordinal proxy centered exactly on the 38-province median (median = 0.0) derived from BPS/PDDikti 2024 provincial student distribution tiers (not raw headcounts). provincial_library_prodi_count is derived 1-to-1 from library_home_prodi_ptn (verified public PTN/PTAIN offering S-1/D-IV library science).",
+    "fallback_policy": "Unknown provinces receive supply_density_index = 0.0 and local_library_prodi_count = 0. Unknown campuses receive has_home_discipline_prodi = 0.0."
+  },
+  "province_supply_density_index": {
+    "BANTEN": 1.55,
+    "JAWA TIMUR": 1.25,
+    "JAWA BARAT": 1.2,
+    "DKI JAKARTA": 1.15,
+    "JAWA TENGAH": 1.05,
+    "SUMATERA UTARA": 0.8,
+    "SULAWESI SELATAN": 0.75,
+    "DI YOGYAKARTA": 0.7,
+    "SUMATERA BARAT": 0.45,
+    "SUMATERA SELATAN": 0.4,
+    "ACEH": 0.35,
+    "LAMPUNG": 0.3,
+    "RIAU": 0.3,
+    "BALI": 0.25,
+    "NUSA TENGGARA TIMUR": 0.15,
+    "NUSA TENGGARA BARAT": 0.1,
+    "KALIMANTAN SELATAN": 0.05,
+    "KALIMANTAN TIMUR": 0.05,
+    "KALIMANTAN BARAT": 0.0,
+    "SULAWESI TENGGARA": 0.0,
+    "SULAWESI UTARA": 0.0,
+    "JAMBI": -0.1,
+    "BENGKULU": -0.2,
+    "SULAWESI TENGAH": -0.15,
+    "KALIMANTAN TENGAH": -0.25,
+    "KEPULAUAN RIAU": -0.2,
+    "GORONTALO": -0.45,
+    "MALUKU": -0.4,
+    "SULAWESI BARAT": -0.55,
+    "PAPUA": -0.45,
+    "KEPULAUAN BANGKA BELITUNG": -0.65,
+    "MALUKU UTARA": -0.6,
+    "PAPUA BARAT": -0.75,
+    "KALIMANTAN UTARA": -0.9,
+    "PAPUA TENGAH": -1.05,
+    "PAPUA PEGUNUNGAN": -1.2,
+    "PAPUA SELATAN": -1.05,
+    "PAPUA BARAT DAYA": -0.95
+  },
+  "provincial_library_prodi_count": {
+    "ACEH": 2,
+    "BANTEN": 2,
+    "BENGKULU": 1,
+    "DI YOGYAKARTA": 1,
+    "JAMBI": 1,
+    "JAWA BARAT": 3,
+    "JAWA TENGAH": 1,
+    "JAWA TIMUR": 4,
+    "KALIMANTAN SELATAN": 1,
+    "LAMPUNG": 1,
+    "PAPUA": 1,
+    "SULAWESI SELATAN": 2,
+    "SULAWESI TENGGARA": 1,
+    "SULAWESI UTARA": 1,
+    "SUMATERA BARAT": 1,
+    "SUMATERA SELATAN": 1,
+    "SUMATERA UTARA": 2
+  },
+  "library_home_prodi_ptn": [
+    {
+      "name": "UNIVERSITAS INDONESIA",
+      "province": "JAWA BARAT",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UI FIB"
+    },
+    {
+      "name": "UNIVERSITAS PADJADJARAN",
+      "province": "JAWA BARAT",
+      "program": "S-1 Perpustakaan dan Sains Informasi",
+      "level": "S-1",
+      "verified_via": "PDDikti / Unpad Fikom"
+    },
+    {
+      "name": "UNIVERSITAS PENDIDIKAN INDONESIA",
+      "province": "JAWA BARAT",
+      "program": "S-1 Perpustakaan dan Sains Informasi",
+      "level": "S-1",
+      "verified_via": "PDDikti / UPI FIP"
+    },
+    {
+      "name": "UNIVERSITAS DIPONEGORO",
+      "province": "JAWA TENGAH",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / Undip FIB"
+    },
+    {
+      "name": "UNIVERSITAS AIRLANGGA",
+      "province": "JAWA TIMUR",
+      "program": "S-1 Ilmu Informasi dan Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / Unair FISIP"
+    },
+    {
+      "name": "UNIVERSITAS BRAWIJAYA",
+      "province": "JAWA TIMUR",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UB FIA"
+    },
+    {
+      "name": "UNIVERSITAS NEGERI MALANG",
+      "province": "JAWA TIMUR",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UM FS"
+    },
+    {
+      "name": "UNIVERSITAS SUMATERA UTARA",
+      "province": "SUMATERA UTARA",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / USU FIB"
+    },
+    {
+      "name": "UNIVERSITAS HASANUDDIN",
+      "province": "SULAWESI SELATAN",
+      "program": "S-1 Ilmu Perpustakaan dan Sains Informasi",
+      "level": "S-1",
+      "verified_via": "PDDikti / Unhas FISIP"
+    },
+    {
+      "name": "UNIVERSITAS SAM RATULANGI",
+      "province": "SULAWESI UTARA",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / Unsrat FISIP"
+    },
+    {
+      "name": "UNIVERSITAS HALU OLEO",
+      "province": "SULAWESI TENGGARA",
+      "program": "S-1 Perpustakaan dan Ilmu Informasi",
+      "level": "S-1",
+      "verified_via": "PDDikti / UHO FISIP"
+    },
+    {
+      "name": "UNIVERSITAS CENDERAWASIH",
+      "province": "PAPUA",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / Uncen FISIP"
+    },
+    {
+      "name": "UNIVERSITAS TERBUKA",
+      "province": "BANTEN",
+      "program": "S-1 Perpustakaan dan Sains Informasi",
+      "level": "S-1",
+      "verified_via": "PDDikti / UT FHISIP"
+    },
+    {
+      "name": "UNIVERSITAS NEGERI PADANG",
+      "province": "SUMATERA BARAT",
+      "program": "S-1 Perpustakaan dan Sains Informasi",
+      "level": "S-1",
+      "verified_via": "PDDikti / UNP"
+    },
+    {
+      "name": "UNIVERSITAS BENGKULU",
+      "province": "BENGKULU",
+      "program": "S-1 Perpustakaan dan Sains Informasi",
+      "level": "S-1",
+      "verified_via": "PDDikti / Unib FISIP"
+    },
+    {
+      "name": "UNIVERSITAS SYIAH KUALA",
+      "province": "ACEH",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / USK FISIP"
+    },
+    {
+      "name": "UIN SUNAN KALIJAGA",
+      "province": "DI YOGYAKARTA",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UIN Suka"
+    },
+    {
+      "name": "UIN SYARIF HIDAYATULLAH",
+      "province": "BANTEN",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UIN Jakarta"
+    },
+    {
+      "name": "UIN ALAUDDIN",
+      "province": "SULAWESI SELATAN",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UIN Makassar"
+    },
+    {
+      "name": "UIN SUMATERA UTARA",
+      "province": "SUMATERA UTARA",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UINSU Medan"
+    },
+    {
+      "name": "UIN AR-RANIRY",
+      "province": "ACEH",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UIN Ar-Raniry"
+    },
+    {
+      "name": "UIN RADEN FATAH",
+      "province": "SUMATERA SELATAN",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UIN Palembang"
+    },
+    {
+      "name": "UIN SULTHAN THAHA SAIFUDDIN",
+      "province": "JAMBI",
+      "program": "S-1 Ilmu Perpustakaan",
+      "level": "S-1",
+      "verified_via": "PDDikti / UIN Jambi"
+    },
+    {
+      "name": "UIN RADEN INTAN",
+      "province": "LAMPUNG",
+      "program": "S-1 Ilmu Perpustakaan dan Informasi Islam",
+      "level": "S-1",
+      "verified_via": "PDDikti / UIN Lampung"
+    },
+    {
+      "name": "UIN ANTASARI",
+      "province": "KALIMANTAN SELATAN",
+      "program": "S-1 Ilmu Perpustakaan dan Informasi Islam",
+      "level": "S-1",
+      "verified_via": "PDDikti / UIN Banjarmasin"
+    },
+    {
+      "name": "UIN MAULANA MALIK IBRAHIM",
+      "province": "JAWA TIMUR",
+      "program": "S-1 Perpustakaan dan Ilmu Informasi",
+      "level": "S-1",
+      "verified_via": "PDDikti / UIN Malang"
+    }
+  ],
+  "ptn_province_map": {
+    "UNIVERSITAS INDONESIA": "JAWA BARAT",
+    "INSTITUT PERTANIAN BOGOR": "JAWA BARAT",
+    "INSTITUT TEKNOLOGI BANDUNG": "JAWA BARAT",
+    "UNIVERSITAS PADJADJARAN": "JAWA BARAT",
+    "UNIVERSITAS PENDIDIKAN INDONESIA": "JAWA BARAT",
+    "INSTITUT SENI BUDAYA INDONESIA BANDUNG": "JAWA BARAT",
+    "POLITEKNIK NEGERI BANDUNG": "JAWA BARAT",
+    "POLITEKNIK NEGERI SUBANG": "JAWA BARAT",
+    "POLITEKNIK NEGERI JAKARTA": "JAWA BARAT",
+    "UNIVERSITAS NEGERI JAKARTA": "DKI JAKARTA",
+    "UNIVERSITAS PEMBANGUNAN NASIONAL \"VETERAN\" JAKARTA": "DKI JAKARTA",
+    "UNIVERSITAS TERBUKA": "BANTEN",
+    "UNIVERSITAS SULTAN AGENG TIRTAYASA": "BANTEN",
+    "UNIVERSITAS GADJAH MADA": "DI YOGYAKARTA",
+    "UNIVERSITAS NEGERI YOGYAKARTA": "DI YOGYAKARTA",
+    "UNIVERSITAS PEMBANGUNAN NASIONAL \"VETERAN\" YOGYAKARTA": "DI YOGYAKARTA",
+    "INSTITUT SENI INDONESIA YOGYAKARTA": "DI YOGYAKARTA",
+    "UNIVERSITAS DIPONEGORO": "JAWA TENGAH",
+    "UNIVERSITAS SEBELAS MARET": "JAWA TENGAH",
+    "UNIVERSITAS NEGERI SEMARANG": "JAWA TENGAH",
+    "UNIVERSITAS JENDERAL SOEDIRMAN": "JAWA TENGAH",
+    "UNIVERSITAS TIDAR": "JAWA TENGAH",
+    "INSTITUT SENI INDONESIA SURAKARTA": "JAWA TENGAH",
+    "UNIVERSITAS AIRLANGGA": "JAWA TIMUR",
+    "INSTITUT TEKNOLOGI SEPULUH NOPEMBER": "JAWA TIMUR",
+    "UNIVERSITAS BRAWIJAYA": "JAWA TIMUR",
+    "UNIVERSITAS NEGERI SURABAYA": "JAWA TIMUR",
+    "UNIVERSITAS NEGERI MALANG": "JAWA TIMUR",
+    "UNIVERSITAS JEMBER": "JAWA TIMUR",
+    "UNIVERSITAS TRUNOJOYO": "JAWA TIMUR",
+    "UNIVERSITAS PEMBANGUNAN NASIONAL \"VETERAN\" JAWA TIMUR": "JAWA TIMUR",
+    "POLITEKNIK NEGERI MALANG": "JAWA TIMUR",
+    "UNIVERSITAS UDAYANA": "BALI",
+    "UNIVERSITAS PENDIDIKAN GANESHA": "BALI",
+    "INSTITUT SENI INDONESIA DENPASAR": "BALI",
+    "UNIVERSITAS SYIAH KUALA": "ACEH",
+    "UNIVERSITAS MALIKUSSALEH": "ACEH",
+    "UNIVERSITAS SUMATERA UTARA": "SUMATERA UTARA",
+    "UNIVERSITAS NEGERI MEDAN": "SUMATERA UTARA",
+    "UNIVERSITAS ANDALAS": "SUMATERA BARAT",
+    "UNIVERSITAS NEGERI PADANG": "SUMATERA BARAT",
+    "INSTITUT SENI INDONESIA PADANGPANJANG": "SUMATERA BARAT",
+    "POLITEKNIK NEGERI PADANG": "SUMATERA BARAT",
+    "POLITEKNIK PERTANIAN NEGERI PAYAKUMBUH": "SUMATERA BARAT",
+    "UNIVERSITAS RIAU": "RIAU",
+    "UNIVERSITAS MARITIM RAJA ALI HAJI": "KEPULAUAN RIAU",
+    "POLITEKNIK NEGERI BATAM": "KEPULAUAN RIAU",
+    "UNIVERSITAS JAMBI": "JAMBI",
+    "UNIVERSITAS SRIWIJAYA": "SUMATERA SELATAN",
+    "UNIVERSITAS BENGKULU": "BENGKULU",
+    "UNIVERSITAS LAMPUNG": "LAMPUNG",
+    "INSTITUT TEKNOLOGI SUMATERA": "LAMPUNG",
+    "POLITEKNIK NEGERI LAMPUNG": "LAMPUNG",
+    "UNIVERSITAS BANGKA BELITUNG": "KEPULAUAN BANGKA BELITUNG",
+    "UNIVERSITAS TANJUNGPURA": "KALIMANTAN BARAT",
+    "UNIVERSITAS PALANGKA RAYA": "KALIMANTAN TENGAH",
+    "UNIVERSITAS LAMBUNG MANGKURAT": "KALIMANTAN SELATAN",
+    "UNIVERSITAS MULAWARMAN": "KALIMANTAN TIMUR",
+    "INSTITUT TEKNOLOGI KALIMANTAN": "KALIMANTAN TIMUR",
+    "UNIVERSITAS BORNEO TARAKAN": "KALIMANTAN UTARA",
+    "UNIVERSITAS HASANUDDIN": "SULAWESI SELATAN",
+    "UNIVERSITAS NEGERI MAKASSAR": "SULAWESI SELATAN",
+    "UNIVERSITAS SAM RATULANGI": "SULAWESI UTARA",
+    "UNIVERSITAS NEGERI MANADO": "SULAWESI UTARA",
+    "UNIVERSITAS TADULAKO": "SULAWESI TENGAH",
+    "UNIVERSITAS HALU OLEO": "SULAWESI TENGGARA",
+    "UNIVERSITAS NEGERI GORONTALO": "GORONTALO",
+    "UNIVERSITAS SULAWESI BARAT": "SULAWESI BARAT",
+    "UNIVERSITAS MATARAM": "NUSA TENGGARA BARAT",
+    "UNIVERSITAS NUSA CENDANA": "NUSA TENGGARA TIMUR",
+    "UNIVERSITAS TIMOR": "NUSA TENGGARA TIMUR",
+    "UNIVERSITAS PATTIMURA": "MALUKU",
+    "UNIVERSITAS KHAIRUN": "MALUKU UTARA",
+    "UNIVERSITAS CENDERAWASIH": "PAPUA",
+    "UNIVERSITAS PAPUA": "PAPUA BARAT",
+    "UNIVERSITAS MUSAMUS": "PAPUA SELATAN"
+  }
+}
