@@ -4,7 +4,7 @@ EVENT := 01a1f6d0-b9de-7098-8ffc-ea929f5ad285
 SPF_URL := https://api-rekrutmen.bkn.go.id/portal/api/spf/$(EVENT)
 SKD_DB := data/skd/skd_hist.duckdb
 SKD_RAW_DIR ?= $(HOME)/vault/01-Projects/CPNS/04-Formasi/Benchmark-SKD-2024/raw
-SKD_TARGET_CSV ?= $(HOME)/vault/01-Projects/CPNS/04-Formasi/SSCASN-S1-Perpustakaan-2026.csv
+SKD_TARGET_CSV ?= $(if $(wildcard $(HOME)/vault/01-Projects/CPNS/04-Formasi/SSCASN-S1-Perpustakaan-2026.csv),$(HOME)/vault/01-Projects/CPNS/04-Formasi/SSCASN-S1-Perpustakaan-2026.csv,data/reference/SSCASN-S1-Perpustakaan-2026.csv)
 
 .PHONY: venv init capture ingest parse official estimate estimate-ext2026 project validate test reset demo calibrate-allocation skd-ingest skd-predict skd-predict-2026 skd-predict-2026-ext2026 skd-eda skd-cutoff skd-backtest skd-shortlist skd-temporal skd
 
