@@ -77,7 +77,7 @@ def is_experimental_prior_summary(join_summary: dict[str, Any] | None) -> bool:
     if not isinstance(join_summary, dict):
         return False
     versions = join_summary.get("estimates_prior_versions") or []
-    return any("3.0.0-ext2026" in str(version) for version in versions)
+    return any("ext2026" in str(version) for version in versions)
 
 
 def build_shortlist_table(predictions: pd.DataFrame, reference_score: int = 420) -> pd.DataFrame:

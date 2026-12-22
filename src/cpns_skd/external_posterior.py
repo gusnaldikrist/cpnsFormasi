@@ -262,11 +262,11 @@ def run_dual_track_analysis(
         }
     )
     experimental_estimates = any(
-        "3.0.0-ext2026" in version for version in estimate_prior_versions
+        "ext2026" in version for version in estimate_prior_versions
     )
     if experimental_estimates and not allow_experimental_dual_track:
         raise ValueError(
-            "experimental allocation/3.0.0-ext2026 requires --allow-experimental-dual-track"
+            "experimental ext2026 allocation requires --allow-experimental-dual-track"
         )
     official_prior_version = (
         ", ".join(estimate_prior_versions) if estimate_prior_versions else "unknown"

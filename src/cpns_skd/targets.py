@@ -513,11 +513,11 @@ def main() -> None:
     prior_versions = sorted(
         {entry.get("prior_version", "") for entry in estimates.values() if entry.get("prior_version")}
     )
-    experimental_estimates = any("3.0.0-ext2026" in version for version in prior_versions)
+    experimental_estimates = any("ext2026" in version for version in prior_versions)
     if args.allocation_track == "ext2026" or experimental_estimates:
         if not args.allow_experimental_dual_track:
             raise SystemExit(
-                "experimental allocation/3.0.0-ext2026 requires --allow-experimental-dual-track"
+                "experimental ext2026 allocation requires --allow-experimental-dual-track"
             )
         if args.out.resolve() == DEFAULT_PREDICTIONS_2026.resolve():
             raise SystemExit("experimental dual-track predictions must use a separate --out path")
