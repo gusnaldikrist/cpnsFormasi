@@ -6,7 +6,7 @@ SKD_DB := data/skd/skd_hist.duckdb
 SKD_RAW_DIR ?= $(HOME)/vault/01-Projects/CPNS/04-Formasi/Benchmark-SKD-2024/raw
 SKD_TARGET_CSV ?= $(if $(wildcard $(HOME)/vault/01-Projects/CPNS/04-Formasi/SSCASN-S1-Perpustakaan-2026.csv),$(HOME)/vault/01-Projects/CPNS/04-Formasi/SSCASN-S1-Perpustakaan-2026.csv,data/reference/SSCASN-S1-Perpustakaan-2026.csv)
 
-.PHONY: venv init capture ingest parse official estimate estimate-ext2026 project validate test reset demo calibrate-allocation skd-ingest skd-predict skd-predict-2026 skd-predict-2026-ext2026 skd-eda skd-cutoff skd-backtest skd-shortlist skd-temporal skd
+.PHONY: venv init capture ingest parse official estimate estimate-ext2026 project validate test reset demo calibrate-allocation calibrate-allocation-v4 audit-v4 skd-ingest skd-predict skd-predict-2026 skd-predict-2026-ext2026 skd-eda skd-cutoff skd-backtest skd-shortlist skd-temporal skd
 
 venv:
 	python3 -m venv .venv
@@ -33,6 +33,15 @@ estimate:
 
 calibrate-allocation:
 	$(PY) -m cpns_measure.calibrate_allocation --skd-db $(SKD_DB) --out docs/measurement/reference/allocation_3.0.0.json --out-external docs/measurement/reference/allocation_3.0.0_ext2026.json $(if $(wildcard data/external/kemendiktisaintek_submit_20261218.xlsx),--external-benchmark data/external/kemendiktisaintek_submit_20261218.xlsx --emit-external,) $(if $(wildcard data/external/kemenkum_submit_20261220.csv),--kemenkum-benchmark data/external/kemenkum_submit_20261220.csv,)
+
+calibrate-allocation-v4:
+	$(PY) -m cpns_measure.hurdle
+	$(PY) -m cpns_measure.gbdt
+	$(PY) -m cpns_measure.ext2026_v4
+	$(PY) -m cpns_measure.audit_v4
+
+audit-v4:
+	$(PY) -m cpns_measure.audit_v4
 
 project:
 	$(PY) -m cpns_measure.project_growth --out data/estimates/projection.json

@@ -1,7 +1,7 @@
 # Agent Context Pack — `cpnsFormasi`
 
 > **Tujuan dokumen ini:** Memberikan pemahaman operasional lengkap tentang proyek `cpnsFormasi` kepada agent lain **tanpa perlu menelusuri codebase** terlebih dahulu.
-> **Snapshot acuan:** 2026-12-19 (`feat/skd-prediction`). Untuk aturan gaya kode, Git, dan logging wajib ke vault, baca juga `AGENTS.md` dan `~/vault/AGENTS.md`.
+> **Snapshot acuan:** 2026-12-22 (`main`, `allocation/4.0.0` promoted). Untuk aturan gaya kode, Git, dan logging wajib ke vault, baca juga `AGENTS.md` dan `~/vault/AGENTS.md`.
 
 ---
 
@@ -28,7 +28,7 @@
         ▼  (1) cpns_measure  ──► data/cpns.duckdb + data/estimates/
            - capture_public_formasi, ingest_public_formasi
            - ingest_official_aggregate, project_growth
-           - estimate (prior alokasi `allocation/3.0.0` official BKN-only + interval stratified, fallback `1.0.0`; dual-track `3.0.0-ext2026` hanya lewat flag eksperimen + output terpisah), validate (15 INV + 3 Pandera)
+           - estimate (prior alokasi `allocation/4.0.0` Residual GBDT Hurdle BKN-only + konteks kuota lintas-instansi, fallback `3.0.0` / `1.0.0`; dual-track `4.0.0-ext2026` hanya lewat flag eksperimen + output terpisah), validate (15 INV + 3 Pandera)
                 │
                 │  bridge via: target_uuid -> formation_key -> estimates_all.csv
                 │              + projection.json (Base/Linear vs Stress/High)
@@ -55,8 +55,8 @@
   - Sumber kebenaran snapshot agregat resmi BKN: `data/reference/official_instance_*.csv` (dibaca dinamis lewat helper di `config.py` oleh `ingest_official_aggregate.py`, `estimate.py`, `project_growth.py`, `validate.py`, dan `Makefile`).
 - **Estimasi (`estimate.py`) & Proyeksi (`project_growth.py`):**
   - Instansi tanpa agregat resmi dipisahkan (`split_formations_by_aggregate_coverage`), tidak diisi nol.
-  - Bobot prior alokasi: **`allocation/3.0.0` (resmi BKN-only; dilatih hanya korpus SKD 2024)** — model conditional multinomial log-linear ridge (38 fitur terpilih hasil pruning: elastisitas kuota, breadth jurusan, perpustakaan eksklusif, presedensi jenjang saling eksklusif + `edu_profesi`, tier flagship Jawa/regional + Garuda/`is_rs_unit`, 5 indikator wilayah unit lokasi universal, job-family `job_*`, subunit perpustakaan UPT/non-UPT/nomenklatur, `log_same_jab_reg_count`; tanpa fitur gaji) + interval multiplikatif **equal-tailed terstratifikasi** per share-tier (`share_tier_edges=[1e-6, 1e-5, 1e-4, 1e-3]`, `minimum_samples=50`, shrink pseudo-count `200`, fallback global) dari artefak `docs/measurement/reference/allocation_3.0.0.json`. Validasi LOIO 20 fold: `share_mae 0,000623`, `share_log_mae 0,5016`, `PosLogMAE 0,5481`, `Cov95_pos 95,25%` (miss bawah/atas `2,45%/2,30%`, width positif `0,005616` < `2.2.0` `0,006910`); 0-shot Kemendiktisaintek 2026: `RMSLE 0,9797`, `PosLogMAE 0,9197`, `Spearman 0,5839`, `Cov95_pos 98,01%` upper miss `1,04%`. Artefak baseline `allocation/2.2.0.json` **diarsipkan** untuk audit; fallback otomatis ke `allocation/1.0.0` bila artefak absen; `prior_version` tercatat per baris `estimate`.
-  - **Dual-track eksperimen `allocation/3.0.0-ext2026`** (`docs/measurement/reference/allocation_3.0.0_ext2026.json`, provenance `source_status: unverified_external_submit_18dec` + SHA-256): joint 2024 + benchmark eksternal; OOF-PTN 5-fold `RMSLE 0,9031`, `PosLogMAE 0,8498`, `Spearman 0,6077`, Pustakawan 44 `RMSLE 0,7692` / `Spearman 0,8212`. Hanya dapat dipakai lewat `--prior-track ext2026 --allow-experimental-dual-track` (estimate) / `--allocation-track ext2026 --allow-experimental-dual-track` (targets/shortlist/external_posterior) dengan output direktori/berkas terpisah (`data/estimates_ext2026/`, `data/skd/predictions_2026_ext2026.csv`); loader menolak provenance eksternal pada artefak resmi.
+  - Bobot prior alokasi resmi BKN-only: **`allocation/4.0.0` (Residual GBDT Hurdle; dilatih 100% hanya korpus SKD 2024, nol data eksternal)** — Stage 1 binary logistic GBDT $P(N_f > 0 \mid X_f)$ + Stage 2 log-linear multinomial base + residual pohon GBDT terbatas (`[-1,5, +1,5]`, pure-NumPy JSON tree tanpa pickle) + fitur sisi suplai (`cpns_measure.supply`, fraksional lintas-instansi, BPS/PDDikti median-centered) + penyetaraan nomenklatur Perpustakaan BKN + interval OOF terstratifikasi 95%. Lulus semua 4 gerbang promosi (`passed=True`): LOIO 2024 `Cov95_pos 94,92%`, 0-shot Kemendiktisaintek 2026 `MME 2,0919` / `RMSLE 0,9389` / `Spearman 0,5998`, 44 Pustakawan UMUM `MME 2,4503` / `<=2× 34,2%` / `Spearman 0,7450`, 0-shot Kemenkum 2026 `MME 1,6051` / `RMSLE 0,6788` / `Spearman 0,8982`. Artefak resmi `docs/measurement/reference/allocation_4.0.0.json` (dipakai default oleh `estimate.py`); `allocation_3.0.0.json` dan `allocation_2.2.0.json` **diarsipkan** (`--prior-track official-v3` tetap tersedia). `estimate.py` menghitung `quota_context` lintas-instansi nasional penuh (28.683 formasi) sebelum loop per instansi.
+  - **Dual-track eksperimen `allocation/4.0.0-ext2026`** (`docs/measurement/reference/allocation_4.0.0_ext2026.json`, provenance `unverified_external_submit_18dec` + SHA-256): Stage 1 hurdle + 2024 recency decay (`0,25`) + benchmark eksternal 2026 + EB-shrunk job-family multipliers; OOF-PTN 5-fold bebas leakage `RMSLE 0,8110`, `Spearman 0,6005`, `Cov95_pos 95,43%`, 44 Pustakawan UMUM **`MME 1,5602` / `<=2× 76,3%` / `sum 1.096,4/1.265`**. Hanya dapat dipakai lewat `--prior-track ext2026 --allow-experimental-dual-track` / `--allocation-track ext2026 --allow-experimental-dual-track` dengan output terpisah; semua guard `cpns_measure` & `cpns_skd` memblokir seluruh versi `*-ext2026` tanpa flag eksperimen. Audit otomatis: `docs/measurement/v4_allocation_audit.md` (`make audit-v4`).
   - Ranking konservatif memakai `ratio_high` dan menandai `serial` jika interval tumpang tindih; zero-applicant diagnostics dilaporkan eksplisit bersama coverage positive-only.
   - `project_growth.py` mengekstrapolasi titik total resmi (30 Nov–1 Des historis + seluruh `official_instance_*.csv`) ke 21 Des 23:59 WIB (`scenario_low_linear` dan `scenario_high_cap` = 3 juta).
 - **Validasi (`validate.py` + `schemas.py`):** 15 invariant SQL (`INV-01`..`INV-15`) + 3 skema Pandera (`SCHEMA-FORMATION`, `SCHEMA-AGGREGATE`, `SCHEMA-ESTIMATE`).
@@ -90,12 +90,14 @@
 - `src/cpns_measure/` — pipeline pengukuran 2026.
 - `src/cpns_skd/` — pipeline prediksi SKD.
 - `tests/` — unit & invariant tests (`.venv/bin/pytest -q`).
-- `docs/measurement/` — dokumen metodologi 00–07 + artefak `reference/allocation_3.0.0.json`, `reference/allocation_3.0.0_ext2026.json` (dual-track eksperimen), `reference/allocation_2.2.0.json` (arsip baseline) + audit `v3_allocation_audit.md`; `docs/skd/` — template config skor personal, `eb_calibration_diagnostic.md`, `v2_before_after_audit.md`.
+- `docs/measurement/` — dokumen metodologi 00–07 + artefak `reference/allocation_4.0.0.json` (resmi BKN-only), `reference/allocation_4.0.0_ext2026.json` (dual-track eksperimen), `reference/pddikti_supply_2024.json`, arsip baseline `reference/allocation_{3.0.0,3.0.0_ext2026,2.2.0}.json` + audit `v4_allocation_audit.md` & `v3_allocation_audit.md`; `docs/skd/` — template config skor personal, `eb_calibration_diagnostic.md`, `v2_before_after_audit.md`.
 - `.scratch/skd-prediction/` — `spec.md`, `issues/01..06`, dan parser sekali pakai korpus SKD; `.scratch/skd-v2-calibration/` — tiket Phase 1–2 kalibrasi v2.
 - `data/` & `artifacts/` — ter-gitignore (regeneratable via `Makefile`, kecuali raw capture & `data/reference/` lokal); `data/skd/phase1_checkpoint.*`, `v2_before_after_audit.*`, `calibration_diagnostic.json`.
 
 ```bash
 make demo      # reset + init + ingest spf + official + project + estimate + validate + pytest
+make calibrate-allocation-v4  # hurdle + Residual GBDT 4.0.0 + leak-free 4.0.0-ext2026 + audit-v4
+make audit-v4  # terbitkan ulang docs/measurement/v4_allocation_audit.md secara otomatis
 make skd       # skd-ingest + skd-eda + skd-backtest + skd-predict-2026 + skd-shortlist + pytest
 make estimate-ext2026         # dual-track eksperimen ke data/estimates_ext2026/ (wajib flag eksperimen)
 make skd-predict-2026-ext2026 # prediksi dual-track eksperimen ke berkas terpisah
