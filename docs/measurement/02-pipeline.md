@@ -182,7 +182,8 @@ Uji wajib: `count(*) = count(DISTINCT nomor_peserta)` per `list_id`. Bila gagal,
 make capture       # capture publik
 make parse         # parse snapshot terbaru (alias: ingest)
 make validate      # invariant pandera
-make estimate      # interval + decision table
+make estimate      # interval + decision table (allocation/3.0.0, fallback 1.0.0)
+make calibrate-allocation  # bangun ulang artefak allocation/3.0.0 (+ 3.0.0-ext2026 bila benchmark tersedia)
 make test          # unit + invariant
 ```
 

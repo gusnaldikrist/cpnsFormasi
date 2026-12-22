@@ -20,6 +20,7 @@ Hasil utama:
 - `data/estimates/instance_ratio.csv` — rasio resmi per instansi + CI
 - `data/estimates/summary.json` & `summary.md` — profil, jumlah kandidat, status
 - `data/cpns.duckdb` — fakta pengukuran 2026 append-only
+- `docs/measurement/reference/allocation_2.1.0.json` — artefak prior alokasi terkalibrasi empiris (fallback ke `allocation/1.0.0` bila absen)
 - `data/skd/skd_hist.duckdb` — korpus historis SKD zero-PII (2021–2024)
 - `data/skd/predictions_2026.csv`, `backtest_report.md`, `summary.md` — prediksi cutoff SKD, kalibrasi LOFO/LOIO, shortlist konservatif
 
