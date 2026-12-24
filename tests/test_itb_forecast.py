@@ -174,20 +174,20 @@ def test_tie_breaker_110_145_185_more_conservative_than_100_130_210() -> None:
 
 def test_carryover_derivation_respects_coverage_and_hard_floor() -> None:
     co = derive_carryover_params(
-        observed_umum_gt_440=16,
+        observed_umum_gt_440=17,
         observed_cumlaude_gt_440=1,
-        observed_agencies=45,
+        observed_agencies=50,
         total_agencies=56,
         p_reapply=0.75,
         q_itb=0.12,
     )
-    assert math.isclose(co.coverage_ratio, 45 / 56)
-    assert math.isclose(co.p_skb_fail, 0.5)
+    assert math.isclose(co.coverage_ratio, 50 / 56)
+    assert math.isclose(co.p_skb_fail, 6.0 / 24.0)
     assert co.p_exact_ip == 1.0
-    assert co.m_co_elig >= 3
+    assert co.m_co_elig >= 5
 
-    low = derive_carryover_params(observed_umum_gt_440=1, observed_cumlaude_gt_440=0, hard_floor=3)
-    assert low.m_co_elig == 3
+    low = derive_carryover_params(observed_umum_gt_440=1, observed_cumlaude_gt_440=0, hard_floor=5)
+    assert low.m_co_elig == 5
 
 
 def test_sobol_determinism_and_orthogonality_bounds() -> None:
@@ -246,3 +246,105 @@ def test_synthetic_stage0_to_stage3_progression(tmp_path: Path) -> None:
     saved_md = DEFAULT_OUT_MD.read_text(encoding="utf-8")
     assert "Stage 0" in saved_md
     assert "Zero PII" in saved_md
+
+
+def test_bugfix_umum_only_tail_and_magnet_dominance_envelope() -> None:
+    corpus = load_pustakawan_corpus(DEFAULT_SKD_DB)
+    # Full tail must exclude Disabilitas rows (pure UMUM).
+    assert corpus.full_tail.n_scored == corpus.n_hadir_umum_2024
+    assert corpus.full_tail.n_scored < corpus.n_hadir_all_2024
+
+    # Magnet conservative envelope must never appear safer than Full at any delta_tail.
+    matrix = build_stage0_matrix(corpus)
+    by_d: dict[float, dict[str, float]] = {}
+    for row in matrix["by_delta_tail"]:
+        by_d.setdefault(row["delta_tail"], {})[row["tail_anchor"]] = row["p_pass"]
+    for dval, pair in by_d.items():
+        assert pair["magnet"] <= pair["full"] + 1e-12, f"Magnet > Full at delta={dval}"
+
+
+def test_bugfix_carryover_shadow_supply_and_sobol_tail_sampling() -> None:
+    corpus = load_pustakawan_corpus(DEFAULT_SKD_DB)
+    co = derive_carryover_params(observed_umum_gt_440=corpus.full_tail.n_gt_threshold + 1)
+    co_no_cross = derive_carryover_params(
+        observed_umum_gt_440=corpus.full_tail.n_gt_threshold + 1, cross_jabatan_uplift=0.0
+    )
+    # Verified Priority #3 + Bonus #2: 50/56 coverage, Beta(6, 18) -> 0.25 fail rate, floor=5,
+    # and 25% cross-jabatan shadow supply scales national_gt_440_est strictly upward.
+    assert math.isclose(co.p_skb_fail, 0.25)
+    assert co.m_co_elig == 5
+    assert math.isclose(co.national_gt_440_est / co_no_cross.national_gt_440_est, 1.25, rel_tol=1e-9)
+
+    sob = sobol_variance_decomposition(corpus, n_samples=128, seed=77)
+    assert "tail_sampling" in sob["total_order_sti"]
+    assert sob["total_order_sti"]["tail_sampling"] > 0.0
+
+
+def test_bugfix_stage3_agency_weighted_quantiles_and_subtest_tie_adjustment(tmp_path: Path) -> None:
+    # Construct two synthetic CSVs with identical total shifts (~0) but opposite TKP shifts:
+    # TKP up (+15, TIU -15) vs TKP down (-15, TIU +15).
+    csv_tkp_up = tmp_path / "tkp_up.csv"
+    csv_tkp_dn = tmp_path / "tkp_dn.csv"
+    con = duckdb.connect(str(DEFAULT_SKD_DB), read_only=True)
+    try:
+        rows_dikti = con.execute(
+            """
+            SELECT p.twk, p.tiu, p.tkp
+            FROM skd_hist_peserta_anon p
+            JOIN skd_hist_formasi f USING (file_sha256, formasi_id)
+            JOIN skd_source_file s USING (file_sha256)
+            WHERE s.periode_seleksi = 2024 AND p.tahun_skd = 2024
+              AND UPPER(f.jenis_formasi) = 'UMUM' AND UPPER(f.jenjang_pendidikan) LIKE '%S-1%'
+              AND LOWER(f.instansi) LIKE '%pendidikan%'
+              AND p.twk IS NOT NULL AND p.tiu IS NOT NULL AND p.tkp IS NOT NULL
+            LIMIT 200
+            """
+        ).fetchall()
+        rows_kemenkeu = con.execute(
+            """
+            SELECT p.twk, p.tiu, p.tkp
+            FROM skd_hist_peserta_anon p
+            JOIN skd_hist_formasi f USING (file_sha256, formasi_id)
+            JOIN skd_source_file s USING (file_sha256)
+            WHERE s.periode_seleksi = 2024 AND p.tahun_skd = 2024
+              AND UPPER(f.jenis_formasi) = 'UMUM' AND UPPER(f.jenjang_pendidikan) LIKE '%S-1%'
+              AND LOWER(f.instansi) LIKE '%keuangan%'
+              AND p.twk IS NOT NULL AND p.tiu IS NOT NULL AND p.tkp IS NOT NULL
+            LIMIT 40
+            """
+        ).fetchall()
+    finally:
+        con.close()
+
+    # Exact zero-shift multi-agency sample (83% Dikti / 17% Kemenkeu -> must NOT be distorted by 16k Kemenkeu rows).
+    csv_zero = tmp_path / "zero_multi.csv"
+    with csv_zero.open("w", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["instansi", "twk", "tiu", "tkp"])
+        for twk, tiu, tkp in rows_dikti:
+            w.writerow(["Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi", twk, tiu, tkp])
+        for twk, tiu, tkp in rows_kemenkeu:
+            w.writerow(["Kementerian Keuangan", twk, tiu, tkp])
+
+    est_zero = estimate_live_score_shift(csv_zero, db_path=DEFAULT_SKD_DB, seed=42)
+    assert est_zero.matched_mode == "agency_fixed_effect"
+    assert est_zero.n_agencies_matched == 2
+    # Must stay near 0 (within reasonable sampling fluctuation, not biased by -8..-12 from Kemenkeu mix).
+    assert abs(est_zero.delta_tail_est) < 12.0
+
+    for path, d_tiu, d_tkp in ((csv_tkp_up, -15.0, 15.0), (csv_tkp_dn, 15.0, -15.0)):
+        with path.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["instansi", "twk", "tiu", "tkp"])
+            for twk, tiu, tkp in rows_dikti:
+                w.writerow([
+                    "Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi",
+                    twk,
+                    min(175.0, max(0.0, tiu + d_tiu)),
+                    min(225.0, max(0.0, tkp + d_tkp)),
+                ])
+
+    est_up = estimate_live_score_shift(csv_tkp_up, db_path=DEFAULT_SKD_DB, seed=42)
+    est_dn = estimate_live_score_shift(csv_tkp_dn, db_path=DEFAULT_SKD_DB, seed=42)
+    assert est_up.p_tie_loss_adjusted is not None and est_dn.p_tie_loss_adjusted is not None
+    assert est_up.p_tie_loss_adjusted > est_dn.p_tie_loss_adjusted

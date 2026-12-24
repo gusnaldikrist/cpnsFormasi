@@ -47,10 +47,11 @@ def test_pustakawan_corpus_deduplication_and_zero_pii() -> None:
 def test_unconditional_tail_curves_and_pg_pass_verification() -> None:
     corpus = load_pustakawan_corpus(DEFAULT_SKD_DB)
 
-    assert corpus.full_tail.n_scored == 2389
+    assert corpus.n_hadir_all_2024 == 2389
+    assert corpus.full_tail.n_scored == 2385
     assert corpus.full_tail.n_gt_threshold == 16
     assert corpus.full_tail.n_eq_threshold == 1
-    assert corpus.full_tail.rate_gt_threshold == pytest.approx(16 / 2389)
+    assert corpus.full_tail.rate_gt_threshold == pytest.approx(16 / 2385)
     assert corpus.full_tail.tie_to_gt_ratio == pytest.approx(1 / 16)
 
     assert corpus.magnet_tail.n_scored == 972

@@ -30,7 +30,13 @@ import numpy as np
 from scipy import stats
 
 from .constants import DEFAULT_SKD_DB, PII_COLUMN_NAMES, SKD_DATA_DIR, SUBTEST_MAX
-from .itb_corpus import PustakawanCorpus, TailCurve, load_pustakawan_corpus
+from .itb_corpus import (
+    DEFAULT_TAIL_BANDWIDTH,
+    REKAP_NASIONAL_FILE,
+    PustakawanCorpus,
+    TailCurve,
+    load_pustakawan_corpus,
+)
 
 # Locked target & verified national constants (2026-12-24 snapshot).
 ITB_TARGET_LABEL = "5374 | Institut Teknologi Bandung | UPT Perpustakaan"
@@ -41,23 +47,28 @@ DEFAULT_N_SUBMIT_FLOOR = 207
 DEFAULT_N_SUBMIT_GRID = (207, 228, 260, 300)
 DEFAULT_DELTA_TAIL_GRID = (-15.5, 0.0, 10.0, 15.5)
 
-OBSERVED_ACTIVE_AGENCIES = 45
+OBSERVED_ACTIVE_AGENCIES = 50   # 45 in skd_hist.duckdb + 5 verified in Priority #3 (Sumedang, BKKBN, LAN, Kulon Progo, Pamekasan)
 TOTAL_ACTIVE_AGENCIES = 56
-NATIONAL_COVERAGE = OBSERVED_ACTIVE_AGENCIES / TOTAL_ACTIVE_AGENCIES  # 45/56 = 0.80357
-OBSERVED_UMUM_GT_440 = 16
-OBSERVED_CUMLAUDE_GT_440 = 1
-PERPUSNAS_SKB_FAIL_ALPHA = 4.0  # Beta(1,1) + 3 TL
-PERPUSNAS_SKB_FAIL_BETA = 4.0   # Beta(1,1) + 3 P/L
-HARD_FLOOR_CO_GT_440 = 3        # 3 verified Perpusnas TL veterans >440
+NATIONAL_COVERAGE = OBSERVED_ACTIVE_AGENCIES / TOTAL_ACTIVE_AGENCIES  # 50/56 = 0.89286
+OBSERVED_UMUM_GT_440 = 17       # 16 in skd_hist.duckdb + 1 verified Priority #3 (BKKBN 446 P/L)
+OBSERVED_EXTRA_UMUM_GT_440 = 1  # Priority #3 verified outside skd_hist.duckdb (BKKBN 446 P/L)
+OBSERVED_CUMLAUDE_GT_440 = 1    # UNJ Kemdikbud 454 (P/L)
+DEFAULT_CROSS_JABATAN_UPLIFT = 0.25  # Empirically anchored: 5 S-1 Perpus >=440 in PUPR+DKI Arsiparis (5/18 = 27.8%)
+DEFAULT_TIE_CO_UPLIFT = 1.0 + 0.08820486290739783 * 0.9149560117302052  # ~1.0807 (Total==440 tie-loss)
+PERPUSNAS_SKB_FAIL_ALPHA = 6.0  # Beta(1,1) + 5 verified TL >=440 (3 Perpusnas + Bojonegoro 449 + DKI Arsiparis 440)
+PERPUSNAS_SKB_FAIL_BETA = 18.0  # Beta(1,1) + 17 verified P/L >=440 (3 Perpusnas + 14 non-Perpusnas incl. BKKBN 446)
+HARD_FLOOR_CO_GT_440 = 5        # 5 verified TL veterans >=440 beating (110,145,185): 3 Perpusnas + Bojonegoro 449 + DKI 440 (TKP=190)
 DEFAULT_P_EXACT_IP = 1.0        # Full nomenclature parity at ITB
 DEFAULT_P_MS = 0.89             # No special admin requirements (~0.85-0.92)
-DEFAULT_P_HADIR = 0.90
+DEFAULT_P_HADIR = 0.94          # Grounded in Tier A ITB (0.939) & Pustakawan 2024 (0.959)
 DEFAULT_P_REAPPLY = 0.75
 DEFAULT_Q_ITB = 0.12
-DEFAULT_ALPHA_ITB = 5.0         # Prestige prior midpoint in [0, +10]
+DEFAULT_ALPHA_ITB = 5.0         # Prestige prior point estimate
+DEFAULT_ALPHA_ITB_MAX = 15.0    # Sobol upper bound allowing 2026 Kemenkeu/DKI quality upgrade
 DEFAULT_OUT_MD = SKD_DATA_DIR / "itb_forecast.md"
 DEFAULT_OUT_JSON = SKD_DATA_DIR / "itb_forecast.json"
-DEFAULT_DELTA_TAIL_STD = 10.0
+DEFAULT_DELTA_TAIL_STD = 14.0   # Grounded in 2021->2024 Kemdikbud P98-P99 tail shift (-15.5 pts)
+DEFAULT_DELTA_TAIL_CLIP = 30.0
 STAGE2_QUALITY_REGIMES = (0.10, 0.17, 0.25)
 STAGE2_LOOKUP_N_CO_GRID = (1, 2, 3, 5, 8, 10, 12, 15, 20)
 _EXTRA_PII_HEADERS = {
@@ -130,6 +141,8 @@ def derive_carryover_params(
     observed_cumlaude_gt_440: int = OBSERVED_CUMLAUDE_GT_440,
     observed_agencies: int = OBSERVED_ACTIVE_AGENCIES,
     total_agencies: int = TOTAL_ACTIVE_AGENCIES,
+    cross_jabatan_uplift: float = DEFAULT_CROSS_JABATAN_UPLIFT,
+    tie_uplift_factor: float = DEFAULT_TIE_CO_UPLIFT,
     p_skb_fail: float | None = None,
     p_exact_ip: float = DEFAULT_P_EXACT_IP,
     p_reapply: float = DEFAULT_P_REAPPLY,
@@ -138,7 +151,7 @@ def derive_carryover_params(
     hard_floor: int = HARD_FLOOR_CO_GT_440,
     m_co_elig_override: int | None = None,
 ) -> CarryOverParams:
-    """Derive finite carry-over parameters transparently from 45/56 coverage and Beta(4,4)."""
+    """Derive finite carry-over parameters from 50/56 coverage, cross-jabatan shadow supply, and Beta(6,18)."""
     coverage = float(observed_agencies) / float(total_agencies)
     if not 0.0 < coverage <= 1.0:
         raise ValueError(f"coverage ratio must be in (0, 1], got {coverage}")
@@ -150,7 +163,8 @@ def derive_carryover_params(
     if not 0.0 <= fail_rate <= 1.0:
         raise ValueError(f"p_skb_fail must be in [0, 1], got {fail_rate}")
 
-    national_gt_440 = float(observed_umum_gt_440 + observed_cumlaude_gt_440) / coverage
+    pustakawan_national = float(observed_umum_gt_440 + observed_cumlaude_gt_440) / coverage
+    national_gt_440 = pustakawan_national * (1.0 + max(0.0, float(cross_jabatan_uplift))) * max(1.0, float(tie_uplift_factor))
     if m_co_elig_override is not None:
         m_elig = int(m_co_elig_override)
     else:
@@ -173,22 +187,27 @@ def derive_carryover_params(
 
 def default_carryover_scenarios(corpus: PustakawanCorpus | None = None) -> dict[str, CarryOverParams]:
     """Return the three Stage 0 carry-over scenarios (Central, 3 Perpusnas atoms, Stress)."""
-    obs_umum = corpus.full_tail.n_gt_threshold if corpus is not None else OBSERVED_UMUM_GT_440
+    obs_umum = (
+        corpus.full_tail.n_gt_threshold + OBSERVED_EXTRA_UMUM_GT_440
+        if corpus is not None
+        else OBSERVED_UMUM_GT_440
+    )
+    central = derive_carryover_params(
+        label="central",
+        observed_umum_gt_440=obs_umum,
+        p_reapply=DEFAULT_P_REAPPLY,
+        q_itb=DEFAULT_Q_ITB,
+        known_atoms=0,
+    )
     return {
-        "central": derive_carryover_params(
-            label="central",
-            observed_umum_gt_440=obs_umum,
-            p_reapply=DEFAULT_P_REAPPLY,
-            q_itb=DEFAULT_Q_ITB,
-            known_atoms=0,
-        ),
+        "central": central,
         "perpusnas_3_atoms": derive_carryover_params(
             label="perpusnas_3_atoms",
             observed_umum_gt_440=obs_umum,
             p_reapply=DEFAULT_P_REAPPLY,
             q_itb=DEFAULT_Q_ITB,
             known_atoms=3,
-            m_co_elig_override=10,
+            m_co_elig_override=max(6, central.m_co_elig),
         ),
         "stress": derive_carryover_params(
             label="stress",
@@ -196,7 +215,7 @@ def default_carryover_scenarios(corpus: PustakawanCorpus | None = None) -> dict[
             p_reapply=0.90,
             q_itb=0.20,
             known_atoms=1,
-            m_co_elig_override=18,
+            m_co_elig_override=12,
         ),
     }
 
@@ -280,18 +299,26 @@ def shifted_tail_probs(
     alpha_itb: float = 0.0,
     delta_tail: float = 0.0,
     tie_to_gt_ratio: float = 0.08820486290739783,
+    bandwidth: float = DEFAULT_TAIL_BANDWIDTH,
+    floor_curve: TailCurve | None = None,
 ) -> tuple[float, float]:
-    """Compute unconditional ``(p_gt, p_eq)`` after prestige & difficulty shifts.
+    """Compute smoothed unconditional ``(p_gt, p_eq)`` after prestige & difficulty shifts.
 
     Convention:
     - ``alpha_itb > 0``: ITB attracts stronger applicants (harder for user).
     - ``delta_tail > 0``: 2026 exam is easier, scores shift UP (harder for user).
-    - Uses pure empirical survival on ``P98-P99`` scale (avoids ``delta_PG`` scaling bias).
+    - Uses Gaussian-kernel smoothed survival (``h=4`` pts) on ``P98-P99`` scale to
+      eliminate small-sample step-function jumps.
+    - When ``floor_curve`` is passed (for ``magnet``), enforces the conservative
+      dominance envelope ``p_gt = max(p_gt, p_floor)`` so small-sample noise in
+      Magnet never makes Magnet appear safer than Full.
     """
     s_eff = float(score) - float(alpha_itb) - float(delta_tail)
-    p_gt = tail_curve.exceedance_prob(s_eff)
+    p_gt = tail_curve.smoothed_exceedance_prob(s_eff, bandwidth=bandwidth)
+    if floor_curve is not None:
+        p_floor = floor_curve.smoothed_exceedance_prob(s_eff, bandwidth=bandwidth)
+        p_gt = max(p_gt, p_floor)
     p_eq = p_gt * max(0.0, float(tie_to_gt_ratio))
-    # Keep total probability valid even under extreme negative s_eff.
     if p_gt + p_eq > 1.0:
         p_eq = max(0.0, 1.0 - p_gt)
     return float(p_gt), float(p_eq)
@@ -388,8 +415,10 @@ def evaluate_stage0_scenario(
     """Evaluate one exact scenario using the deduplicated Pustakawan corpus."""
     if tail_anchor == "full":
         curve = corpus.full_tail
+        floor_curve = None
     elif tail_anchor == "magnet":
         curve = corpus.magnet_tail
+        floor_curve = corpus.full_tail
     else:
         raise ValueError(f"Unknown tail_anchor: {tail_anchor!r} (expected 'full' or 'magnet')")
 
@@ -401,6 +430,7 @@ def evaluate_stage0_scenario(
         alpha_itb=alpha_itb,
         delta_tail=delta_tail,
         tie_to_gt_ratio=tie_ratio,
+        floor_curve=floor_curve,
     )
     tl = corpus.tie_breaker_440.p_tie_loss if p_tie_loss is None else float(p_tie_loss)
     co_other = co.expected_k_co if n_co_other is None else float(n_co_other)
@@ -517,18 +547,21 @@ def _eval_sobol_batch(
     delta_tail_std: float = DEFAULT_DELTA_TAIL_STD,
     n_ms_fixed: int | None = None,
     n_co_itb_fixed: int | None = None,
+    p_hadir: float = DEFAULT_P_HADIR,
+    p_tie_loss_override: float | None = None,
 ) -> np.ndarray:
-    """Evaluate P(Lolos Top 3k) for a batch of unit-cube draws ``u`` (shape ``(N, 8)``).
+    """Evaluate P(Lolos Top 3k) for a batch of unit-cube draws ``u`` (shape ``(N, 9)``).
 
     Columns of ``u``:
-      0: delta_tail ~ Normal(delta_tail_mean, delta_tail_std) clipped to [mean-20, mean+20]
-      1: alpha_itb  ~ Uniform(0, 10)
-      2: anchor_mix ~ Uniform(0, 1)  (blends Full and Magnet survival)
-      3: p_skb_fail ~ Beta(4, 4)     (3/6 Perpusnas posterior; Stage 2: q_itb regime)
-      4: q_itb      ~ Uniform(0.05, 0.25) (Stage 2: Uniform(0.10, 0.25))
-      5: p_reapply  ~ Uniform(0.45, 0.90)
-      6: n_submit   ~ Uniform(*n_submit_bounds)
-      7: p_ms       ~ Uniform(0.85, 0.92)
+      0: delta_tail    ~ Normal(delta_tail_mean, delta_tail_std) clipped to [mean-30, mean+30]
+      1: alpha_itb     ~ Uniform(0, 15) (allows 2026 quality upgrade up to Kemenkeu/DKI tier)
+      2: anchor_mix    ~ Uniform(0, 1)  (blends Full and Magnet envelope)
+      3: p_skb_fail    ~ Beta(6, 18)    (5/22 verified S-1 Perpustakaan >=440 posterior)
+      4: q_itb         ~ Uniform(0.05, 0.25) (Stage 2: Uniform(0.10, 0.25))
+      5: p_reapply     ~ Uniform(0.45, 0.90)
+      6: n_submit      ~ Uniform(*n_submit_bounds)
+      7: p_ms          ~ Uniform(0.85, 0.92)
+      8: tail_sampling ~ Jeffreys Beta(k_eff + 0.5, n_eff - k_eff + 0.5) on empirical tail
     """
     n = u.shape[0]
     eps = 1e-6
@@ -539,29 +572,35 @@ def _eval_sobol_batch(
     else:
         delta_tail = np.clip(
             stats.norm.ppf(u_safe[:, 0], loc=float(delta_tail_mean), scale=float(delta_tail_std)),
-            float(delta_tail_mean) - 20.0,
-            float(delta_tail_mean) + 20.0,
+            float(delta_tail_mean) - DEFAULT_DELTA_TAIL_CLIP,
+            float(delta_tail_mean) + DEFAULT_DELTA_TAIL_CLIP,
         )
-    alpha_itb = 10.0 * u_safe[:, 1]
+    alpha_itb = DEFAULT_ALPHA_ITB_MAX * u_safe[:, 1]
     anchor_mix = u_safe[:, 2]
     p_skb_fail = stats.beta.ppf(u_safe[:, 3], PERPUSNAS_SKB_FAIL_ALPHA, PERPUSNAS_SKB_FAIL_BETA)
     p_reapply = 0.45 + 0.45 * u_safe[:, 5]
     n_submit = n_submit_bounds[0] + (n_submit_bounds[1] - n_submit_bounds[0]) * u_safe[:, 6]
     p_ms = 0.85 + 0.07 * u_safe[:, 7]
 
-    national_gt = (corpus.full_tail.n_gt_threshold + OBSERVED_CUMLAUDE_GT_440) / NATIONAL_COVERAGE
     tie_ratio = corpus.tie_breaker_440.pool_tie_to_gt_ratio or 0.0
-    p_tl = corpus.tie_breaker_440.p_tie_loss
-
-    full_sorted = np.sort(corpus.full_tail.scores)
-    mag_sorted = np.sort(corpus.magnet_tail.scores)
-    n_full = float(full_sorted.size)
-    n_mag = float(mag_sorted.size)
+    p_tl = corpus.tie_breaker_440.p_tie_loss if p_tie_loss_override is None else float(p_tie_loss_override)
+    tie_co_uplift = 1.0 + tie_ratio * p_tl
+    national_gt = (
+        ((corpus.full_tail.n_gt_threshold + OBSERVED_EXTRA_UMUM_GT_440 + OBSERVED_CUMLAUDE_GT_440) / NATIONAL_COVERAGE)
+        * (1.0 + DEFAULT_CROSS_JABATAN_UPLIFT)
+        * tie_co_uplift
+    )
 
     s_eff = score - alpha_itb - delta_tail
-    p_gt_full = (n_full - np.searchsorted(full_sorted, s_eff, side="right")) / n_full
-    p_gt_mag = (n_mag - np.searchsorted(mag_sorted, s_eff, side="right")) / n_mag
-    p_gt = (1.0 - anchor_mix) * p_gt_full + anchor_mix * p_gt_mag
+    p_gt_full = corpus.full_tail.smoothed_exceedance_batch(s_eff, bandwidth=DEFAULT_TAIL_BANDWIDTH)
+    p_gt_mag_raw = corpus.magnet_tail.smoothed_exceedance_batch(s_eff, bandwidth=DEFAULT_TAIL_BANDWIDTH)
+    p_gt_mag = np.maximum(p_gt_full, p_gt_mag_raw)
+    p_gt_base = (1.0 - anchor_mix) * p_gt_full + anchor_mix * p_gt_mag
+
+    # Propagate Jeffreys Beta sampling uncertainty on the small-sample empirical tail.
+    n_eff = (1.0 - anchor_mix) * float(corpus.full_tail.n_scored) + anchor_mix * float(corpus.magnet_tail.n_scored)
+    k_eff = np.clip(p_gt_base * n_eff, 0.0, n_eff)
+    p_gt = stats.beta.ppf(u_safe[:, 8], k_eff + 0.5, np.maximum(n_eff - k_eff, 0.0) + 0.5)
     p_eq = np.minimum(p_gt * tie_ratio, np.maximum(0.0, 1.0 - p_gt))
     p_beat = np.clip(p_gt + p_eq * p_tl, 0.0, 1.0)
 
@@ -579,10 +618,10 @@ def _eval_sobol_batch(
         n_co_sub = m_elig * q_itb
 
     if n_ms_fixed is not None:
-        p_fresh_att = np.full(n, float(DEFAULT_P_HADIR), dtype=float)
+        p_fresh_att = np.full(n, float(p_hadir), dtype=float)
         n_fresh_trials = np.maximum(0, np.rint(float(n_ms_fixed) - 1.0 - n_co_sub)).astype(int)
     else:
-        p_fresh_att = np.clip(p_ms * DEFAULT_P_HADIR, 0.0, 1.0)
+        p_fresh_att = np.clip(p_ms * float(p_hadir), 0.0, 1.0)
         n_fresh_trials = np.maximum(0, np.rint(n_submit - 1.0 - n_co_sub)).astype(int)
 
     top_n = 3 * int(kuota)
@@ -604,6 +643,7 @@ SOBOL_FACTOR_NAMES = (
     "p_reapply",
     "n_submit",
     "p_ms",
+    "tail_sampling",
 )
 
 
@@ -619,6 +659,8 @@ def sobol_variance_decomposition(
     delta_tail_std: float = DEFAULT_DELTA_TAIL_STD,
     n_ms_fixed: int | None = None,
     n_co_itb_fixed: int | None = None,
+    p_hadir: float = DEFAULT_P_HADIR,
+    p_tie_loss_override: float | None = None,
 ) -> dict[str, Any]:
     """Deterministic Saltelli-Jansen Sobol global variance decomposition of P(Lolos)."""
     d = len(SOBOL_FACTOR_NAMES)
@@ -634,6 +676,8 @@ def sobol_variance_decomposition(
         "delta_tail_std": delta_tail_std,
         "n_ms_fixed": n_ms_fixed,
         "n_co_itb_fixed": n_co_itb_fixed,
+        "p_hadir": p_hadir,
+        "p_tie_loss_override": p_tie_loss_override,
     }
 
     # Sample A and B jointly in 2*d dimensions so every column pair is orthogonal.
@@ -814,6 +858,7 @@ def evaluate_stage2_conditioned(
     delta_tail: float = 0.0,
     p_ms: float = DEFAULT_P_MS,
     p_hadir: float = DEFAULT_P_HADIR,
+    p_tie_loss: float | None = None,
     quality_regimes: tuple[float, ...] = STAGE2_QUALITY_REGIMES,
     score: float = DEFAULT_SCORE,
     kuota: int = DEFAULT_KUOTA,
@@ -841,6 +886,7 @@ def evaluate_stage2_conditioned(
                 p_ms=p_ms,
                 p_hadir=p_hadir,
                 carryover=co,
+                p_tie_loss=p_tie_loss,
                 n_co_other=float(n_co_other),
                 score=score,
                 kuota=kuota,
@@ -863,6 +909,7 @@ def build_stage2_lookup_table(
     delta_tail: float = 0.0,
     p_ms: float = DEFAULT_P_MS,
     p_hadir: float = DEFAULT_P_HADIR,
+    p_tie_loss: float | None = None,
     quality_regimes: tuple[float, ...] = STAGE2_QUALITY_REGIMES,
 ) -> list[dict[str, Any]]:
     """Build ready-to-use Stage 2 lookup table across ``N_CO_ITB`` and veteran quality."""
@@ -877,6 +924,7 @@ def build_stage2_lookup_table(
             delta_tail=delta_tail,
             p_ms=p_ms,
             p_hadir=p_hadir,
+            p_tie_loss=p_tie_loss,
             quality_regimes=quality_regimes,
         )
         entry: dict[str, Any] = {"n_co_itb": int(n_co), "n_co_other": max(0, int(n_co) - 1)}
@@ -909,6 +957,7 @@ class Stage3ShiftEstimate:
     quantile_shifts: dict[str, float]  # P90, P95, P98
     delta_tail_est: float
     delta_tail_se: float
+    p_tie_loss_adjusted: float | None = None
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -924,6 +973,7 @@ class Stage3ShiftEstimate:
             "quantile_shifts": dict(self.quantile_shifts),
             "delta_tail_est": self.delta_tail_est,
             "delta_tail_se": self.delta_tail_se,
+            "p_tie_loss_adjusted": self.p_tie_loss_adjusted,
         }
 
 
@@ -978,14 +1028,46 @@ def _norm_agency_name(name: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", name.lower())).strip()
 
 
+def _compute_subtest_shifted_tie_loss(
+    baseline_subtests: np.ndarray,
+    *,
+    d_twk: float,
+    d_tiu: float,
+    d_tkp: float,
+    target_subtests: tuple[int, int, int] = DEFAULT_SUBTESTS,
+    score: float = DEFAULT_SCORE,
+) -> float | None:
+    """Recompute tie-loss at ``score`` after shifting 2024 S-1 subtests by ``(d_twk, d_tiu, d_tkp)``."""
+    if baseline_subtests.size == 0:
+        return None
+    twk_s = np.clip(baseline_subtests[:, 0] + float(d_twk), 0.0, float(SUBTEST_MAX["twk"]))
+    tiu_s = np.clip(baseline_subtests[:, 1] + float(d_tiu), 0.0, float(SUBTEST_MAX["tiu"]))
+    tkp_s = np.clip(baseline_subtests[:, 2] + float(d_tkp), 0.0, float(SUBTEST_MAX["tkp"]))
+    tot_s = twk_s + tiu_s + tkp_s
+
+    band = np.abs(tot_s - float(score)) <= 2.0
+    if int(np.sum(band)) < 20:
+        band = np.abs(tot_s - float(score)) <= 5.0
+    if int(np.sum(band)) == 0:
+        return None
+
+    u_twk, u_tiu, u_tkp = (float(x) for x in target_subtests)
+    bt, bi, bk = twk_s[band], tiu_s[band], tkp_s[band]
+    beats = (bk > u_tkp) | ((bk == u_tkp) & (bi > u_tiu)) | ((bk == u_tkp) & (bi == u_tiu) & (bt > u_twk))
+    exact = (bk == u_tkp) & (bi == u_tiu) & (bt == u_twk)
+    return float((np.sum(beats) + 0.5 * np.sum(exact)) / float(bt.size))
+
+
 def estimate_live_score_shift(
     csv_path: Path,
     *,
     db_path: Path = DEFAULT_SKD_DB,
     min_hist_n: int = 30,
     seed: int = DEFAULT_SOBOL_SEED,
+    target_subtests: tuple[int, int, int] = DEFAULT_SUBTESTS,
+    score: float = DEFAULT_SCORE,
 ) -> Stage3ShiftEstimate:
-    """Estimate agency-fixed-effect subtest and P90-P98 tail shifts from 2026 live scores."""
+    """Estimate agency-fixed-effect S-1 subtest and P90-P98 tail shifts from 2026 live scores."""
     records = load_live_scores_csv(csv_path)
     grouped: dict[str, list[dict[str, Any]]] = {}
     for rec in records:
@@ -994,6 +1076,7 @@ def estimate_live_score_shift(
 
     con = duckdb.connect(str(db_path), read_only=True)
     try:
+        # Strictly S-1 UMUM baseline (exclude SLTA/D-III/S-2 and RekapNasional duplicates).
         hist_rows = con.execute(
             """
             SELECT f.instansi, p.twk, p.tiu, p.tkp, p.total
@@ -1001,13 +1084,16 @@ def estimate_live_score_shift(
             JOIN skd_hist_formasi f USING (file_sha256, formasi_id)
             JOIN skd_source_file s USING (file_sha256)
             WHERE s.periode_seleksi = 2024
+              AND s.file_name <> ?
               AND p.tahun_skd = 2024
               AND UPPER(f.jenis_formasi) = 'UMUM'
+              AND UPPER(f.jenjang_pendidikan) LIKE '%S-1%'
               AND p.twk IS NOT NULL
               AND p.tiu IS NOT NULL
               AND p.tkp IS NOT NULL
               AND p.total IS NOT NULL
-            """
+            """,
+            [REKAP_NASIONAL_FILE],
         ).fetchall()
     finally:
         con.close()
@@ -1022,14 +1108,12 @@ def estimate_live_score_shift(
     pooled_arr = np.asarray(all_hist, dtype=float)
     matched_weights: list[float] = []
     matched_deltas: list[tuple[float, float, float]] = []
-    matched_totals_2026: list[np.ndarray] = []
-    matched_totals_2024: list[np.ndarray] = []
+    matched_pairs: list[tuple[np.ndarray, np.ndarray]] = []
     unmatched: list[str] = []
 
     for norm_key, recs in sorted(grouped.items()):
         hist_match = by_agency.get(norm_key)
         if hist_match is None or len(hist_match) < min_hist_n:
-            # Allow unambiguous substring match when user uses shortened agency name.
             candidates = [k for k in by_agency if norm_key and (norm_key in k or k in norm_key)]
             if len(candidates) == 1 and len(by_agency[candidates[0]]) >= min_hist_n:
                 hist_match = by_agency[candidates[0]]
@@ -1047,44 +1131,62 @@ def estimate_live_score_shift(
                 float(np.mean(arr_26[:, 2]) - np.mean(arr_24[:, 2])),
             )
         )
-        matched_totals_2026.append(arr_26[:, 3])
-        matched_totals_2024.append(arr_24[:, 3])
+        matched_pairs.append((arr_26[:, 3], arr_24[:, 3]))
 
-    all_totals_26 = np.asarray([r["total"] for r in records], dtype=float)
+    q_probs = np.array([0.90, 0.95, 0.98], dtype=float)
+    q_labels = ("P90", "P95", "P98")
+    rng = np.random.default_rng(seed)
+    n_boot = 200
+    boot_vals = np.empty(n_boot, dtype=float)
+
     if matched_weights:
         mode = "agency_fixed_effect"
         w = np.asarray(matched_weights, dtype=float)
         w = w / np.sum(w)
         deltas_arr = np.asarray(matched_deltas, dtype=float)
         d_twk, d_tiu, d_tkp = (float(np.sum(w * deltas_arr[:, idx])) for idx in range(3))
-        # Equalize agency weights on quantile shift comparison via matched pooled arrays.
-        t26 = np.concatenate(matched_totals_2026)
-        t24 = np.concatenate(matched_totals_2024)
+
+        # Per-agency weighted quantile shifts (eliminates 2024 agency-size composition bias).
+        per_agency_q24 = [np.quantile(t24_a, q_probs) for _, t24_a in matched_pairs]
+        per_agency_qshift = np.asarray(
+            [np.quantile(t26_a, q_probs) - q24_a for (t26_a, _), q24_a in zip(matched_pairs, per_agency_q24)],
+            dtype=float,
+        )
+        weighted_qshift = np.sum(w[:, None] * per_agency_qshift, axis=0)
+        q_shifts = {lbl: float(val) for lbl, val in zip(q_labels, weighted_qshift)}
+
+        # Agency-stratified bootstrap for SE.
+        for b in range(n_boot):
+            b_shifts = np.empty((len(matched_pairs), 3), dtype=float)
+            for idx_a, ((t26_a, _), q24_a) in enumerate(zip(matched_pairs, per_agency_q24)):
+                samp = rng.choice(t26_a, size=t26_a.size, replace=True)
+                b_shifts[idx_a] = np.quantile(samp, q_probs) - q24_a
+            boot_vals[b] = float(np.mean(np.sum(w[:, None] * b_shifts, axis=0)))
     else:
         mode = "pooled_fallback"
         arr_26 = np.asarray([[r["twk"], r["tiu"], r["tkp"], r["total"]] for r in records], dtype=float)
         d_twk = float(np.mean(arr_26[:, 0]) - np.mean(pooled_arr[:, 0]))
         d_tiu = float(np.mean(arr_26[:, 1]) - np.mean(pooled_arr[:, 1]))
         d_tkp = float(np.mean(arr_26[:, 2]) - np.mean(pooled_arr[:, 2]))
-        t26 = all_totals_26
-        t24 = pooled_arr[:, 3]
-
-    q_shifts: dict[str, float] = {}
-    for label, q in (("P90", 0.90), ("P95", 0.95), ("P98", 0.98)):
-        q_shifts[label] = float(np.quantile(t26, q) - np.quantile(t24, q))
+        t26 = arr_26[:, 3]
+        q24_ref = np.quantile(pooled_arr[:, 3], q_probs)
+        q_shifts = {lbl: float(val) for lbl, val in zip(q_labels, np.quantile(t26, q_probs) - q24_ref)}
+        for b in range(n_boot):
+            sample = rng.choice(t26, size=t26.size, replace=True)
+            boot_vals[b] = float(np.mean(np.quantile(sample, q_probs) - q24_ref))
 
     delta_tail_est = float(np.clip(np.mean(list(q_shifts.values())), -40.0, 40.0))
-
-    # Bootstrap SE of P90-P98 average shift on 2026 sample (deterministic seed).
-    rng = np.random.default_rng(seed)
-    n_boot = 200
-    boot_vals = np.empty(n_boot, dtype=float)
-    q24_ref = np.quantile(t24, [0.90, 0.95, 0.98])
-    for b in range(n_boot):
-        sample = rng.choice(t26, size=t26.size, replace=True)
-        boot_vals[b] = float(np.mean(np.quantile(sample, [0.90, 0.95, 0.98]) - q24_ref))
     se_boot = float(np.std(boot_vals, ddof=1)) if n_boot > 1 else 4.0
     delta_tail_se = float(np.clip(max(se_boot, 1.5), 1.5, DEFAULT_DELTA_TAIL_STD))
+
+    p_tie_adj = _compute_subtest_shifted_tie_loss(
+        pooled_arr[:, :3],
+        d_twk=d_twk,
+        d_tiu=d_tiu,
+        d_tkp=d_tkp,
+        target_subtests=target_subtests,
+        score=score,
+    )
 
     return Stage3ShiftEstimate(
         n_rows=len(records),
@@ -1099,6 +1201,7 @@ def estimate_live_score_shift(
         quantile_shifts=q_shifts,
         delta_tail_est=delta_tail_est,
         delta_tail_se=delta_tail_se,
+        p_tie_loss_adjusted=p_tie_adj,
     )
 
 
@@ -1137,11 +1240,19 @@ def run_itb_forecast(
     corpus = load_pustakawan_corpus(db_path=db_path, score_threshold=score, target_subtests=DEFAULT_SUBTESTS)
 
     stage3: Stage3ShiftEstimate | None = None
+    active_p_tie_loss: float | None = None
     if live_scores_csv is not None:
-        stage3 = estimate_live_score_shift(live_scores_csv, db_path=db_path, seed=seed)
+        stage3 = estimate_live_score_shift(
+            live_scores_csv,
+            db_path=db_path,
+            seed=seed,
+            target_subtests=DEFAULT_SUBTESTS,
+            score=score,
+        )
         active_stage = 3
         active_delta_tail = stage3.delta_tail_est
         active_delta_std = stage3.delta_tail_se
+        active_p_tie_loss = stage3.p_tie_loss_adjusted
     elif n_co_itb is not None:
         active_stage = 2
         active_delta_tail = 0.0
@@ -1165,6 +1276,7 @@ def run_itb_forecast(
         score=score,
         delta_tail_mean=0.0,
         delta_tail_std=DEFAULT_DELTA_TAIL_STD,
+        p_hadir=p_hadir,
     )
 
     # Active headline results.
@@ -1178,6 +1290,7 @@ def run_itb_forecast(
             delta_tail=active_delta_tail,
             p_ms=p_ms,
             p_hadir=p_hadir,
+            p_tie_loss=active_p_tie_loss,
             score=score,
             kuota=kuota,
         )
@@ -1195,6 +1308,7 @@ def run_itb_forecast(
                 p_ms=p_ms,
                 p_hadir=p_hadir,
                 carryover=co_scenarios["central"],
+                p_tie_loss=active_p_tie_loss,
                 score=score,
                 kuota=kuota,
             ).summary()
@@ -1217,6 +1331,8 @@ def run_itb_forecast(
             delta_tail_std=active_delta_std,
             n_ms_fixed=n_ms,
             n_co_itb_fixed=n_co_itb,
+            p_hadir=p_hadir,
+            p_tie_loss_override=active_p_tie_loss,
         )
 
     var_stage0 = float(stage0_sobol["var_p_pass"])
@@ -1237,6 +1353,7 @@ def run_itb_forecast(
         delta_tail=active_delta_tail,
         p_ms=p_ms,
         p_hadir=p_hadir,
+        p_tie_loss=active_p_tie_loss,
     )
 
     report = {
@@ -1261,7 +1378,7 @@ def run_itb_forecast(
         },
         "assumptions": {
             "coverage_agencies": f"{OBSERVED_ACTIVE_AGENCIES}/{TOTAL_ACTIVE_AGENCIES} ({NATIONAL_COVERAGE:.1%})",
-            "skb_fail_posterior": f"Beta({int(PERPUSNAS_SKB_FAIL_ALPHA)}, {int(PERPUSNAS_SKB_FAIL_BETA)}) (3/6 Perpusnas)",
+            "skb_fail_posterior": f"Beta({int(PERPUSNAS_SKB_FAIL_ALPHA)}, {int(PERPUSNAS_SKB_FAIL_BETA)}) (5/22 S-1 Perpustakaan >=440)",
             "hard_floor_co_gt_440": HARD_FLOOR_CO_GT_440,
             "p_exact_ip": DEFAULT_P_EXACT_IP,
             "self_exclusion": 1,
@@ -1334,7 +1451,12 @@ def render_forecast_markdown(report: dict[str, Any]) -> str:
                 "",
                 f"- **Mode:** `{s3['matched_mode']}` | **Baris CSV:** `{s3['n_rows']}` | **Instansi cocok:** `{s3['n_agencies_matched']}/{s3['n_agencies_csv']}`",
                 f"- **Shift rata-rata subtes:** `TWK={s3['delta_twk']:+.2f}`, `TIU={s3['delta_tiu']:+.2f}`, `TKP={s3['delta_tkp']:+.2f}`, `Total={s3['delta_mean_total']:+.2f}`",
-                f"- **Shift kuantil ekor:** `P90={s3['quantile_shifts']['P90']:+.2f}`, `P95={s3['quantile_shifts']['P95']:+.2f}`, `P98={s3['quantile_shifts']['P98']:+.2f}` → **`delta_tail_est={s3['delta_tail_est']:+.2f}`** (SE `{s3['delta_tail_se']:.2f}`)",
+                f"- **Shift kuantil ekor (berbobot per instansi S-1):** `P90={s3['quantile_shifts']['P90']:+.2f}`, `P95={s3['quantile_shifts']['P95']:+.2f}`, `P98={s3['quantile_shifts']['P98']:+.2f}` → **`delta_tail_est={s3['delta_tail_est']:+.2f}`** (SE `{s3['delta_tail_se']:.2f}`)"
+                + (
+                    f" | `p_tie_loss_adj={s3['p_tie_loss_adjusted']:.2%}`"
+                    if s3.get("p_tie_loss_adjusted") is not None
+                    else ""
+                ),
                 "",
             ]
         )

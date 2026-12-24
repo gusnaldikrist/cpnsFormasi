@@ -14,6 +14,7 @@ from typing import Any
 import duckdb
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 from .constants import DEFAULT_SKD_DB, PG_TKP, PG_TIU, PG_TWK
 
@@ -21,6 +22,7 @@ REKAP_NASIONAL_FILE = "Hasil_SKD_RekapNasional_2024.xlsx"
 MAGNET_RATIO_THRESHOLD = 25.0
 DEFAULT_SCORE_THRESHOLD = 440.0
 DEFAULT_TARGET_SUBTESTS = (110, 145, 185)  # (TWK, TIU, TKP)
+DEFAULT_TAIL_BANDWIDTH = 4.0
 
 
 @dataclass(frozen=True)
@@ -60,6 +62,48 @@ class TailCurve:
         if self.n_scored == 0:
             return 0.0
         return float(np.mean(self.scores > score))
+
+    def smoothed_exceedance_prob(
+        self,
+        score: float,
+        *,
+        bandwidth: float = DEFAULT_TAIL_BANDWIDTH,
+    ) -> float:
+        """Gaussian-kernel smoothed survival P(Total + N(0, h^2) > score).
+
+        Strictly monotonically decreasing and free of step-function noise in
+        small-sample tails (e.g., Magnet n=972).
+        """
+        if self.n_scored == 0:
+            return 0.0
+        if bandwidth <= 0.0:
+            return self.exceedance_prob(score)
+        return float(np.mean(stats.norm.sf((float(score) - self.scores) / float(bandwidth))))
+
+    def smoothed_exceedance_batch(
+        self,
+        scores_query: np.ndarray,
+        *,
+        bandwidth: float = DEFAULT_TAIL_BANDWIDTH,
+    ) -> np.ndarray:
+        """Vectorized Gaussian-kernel smoothed survival for 1-D query scores."""
+        q = np.asarray(scores_query, dtype=float)
+        if self.n_scored == 0:
+            return np.zeros_like(q, dtype=float)
+        if bandwidth <= 0.0:
+            s_sorted = np.sort(self.scores)
+            return (float(s_sorted.size) - np.searchsorted(s_sorted, q, side="right")) / float(s_sorted.size)
+        # Process in chunks to keep peak memory small for large Sobol batches.
+        out = np.empty(q.shape, dtype=float)
+        flat_q = q.ravel()
+        flat_out = out.ravel()
+        chunk = 512
+        inv_h = 1.0 / float(bandwidth)
+        for start in range(0, flat_q.size, chunk):
+            end = min(start + chunk, flat_q.size)
+            z = (flat_q[start:end, None] - self.scores[None, :]) * inv_h
+            flat_out[start:end] = np.mean(stats.norm.sf(z), axis=1)
+        return out
 
     def tie_prob(self, score: float) -> float:
         """Empirical P(Total == score)."""
@@ -472,14 +516,14 @@ def load_pustakawan_corpus(
         score_df["hadir"].to_numpy(dtype=float) / score_df["kuota_formasi"].to_numpy(dtype=float),
         0.0,
     )
-    magnet_mask = ratio >= float(magnet_ratio)
+    magnet_mask = umum_mask & (ratio >= float(magnet_ratio))
     scores_magnet_2024 = score_df.loc[magnet_mask, "total"].to_numpy(dtype=float)
 
     full_tail = compute_unconditional_tail_curve(
-        scores_all_2024, label="full_pustakawan_2024", threshold=score_threshold
+        scores_umum_2024, label="full_pustakawan_umum_2024", threshold=score_threshold
     )
     magnet_tail = compute_unconditional_tail_curve(
-        scores_magnet_2024, label=f"magnet_nk_ge_{int(magnet_ratio)}_2024", threshold=score_threshold
+        scores_magnet_2024, label=f"magnet_nk_ge_{int(magnet_ratio)}_umum_2024", threshold=score_threshold
     )
 
     return PustakawanCorpus(
