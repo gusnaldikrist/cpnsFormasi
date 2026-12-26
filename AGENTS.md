@@ -1,120 +1,52 @@
 # AGENTS.md — Konvensi Proyek cpnsFormasi
 
-> **Dibaca WAJIB oleh agent sebelum bekerja di proyek ini.**
-> Konvensi umum vault (frontmatter, wikilink, tag, PARA) mengikuti **`~/vault/AGENTS.md`** — baca file itu juga.
-
----
+> Baca juga: `~/AGENTS.md` (kontrak global), `~/dev/AGENTS.md` (peta portofolio), `~/vault/AGENTS.md` (vault).
+> Vault hub: `~/vault/01-Projects/cpnsFormasi/index.md` · Domain CPNS (zero-code): `~/vault/01-Projects/CPNS/index.md`
 
 ## 0. Konteks
 
-Proyek `cpnsFormasi` berkembang menggunakan **context layer multi-agent**: kode ada di `~/dev/cpnsFormasi`, logging/dokumentasi di `~/vault/01-Projects/cpnsFormasi/`. Keduanya berpasangan.
-
-Hub dokumen: `~/vault/01-Projects/cpnsFormasi/index.md` (BUKAN `spec.md`).
-
----
+Kode & pipeline di `~/dev/cpnsFormasi`; logging/dokumentasi di `~/vault/01-Projects/cpnsFormasi/`. Hub vault memakai `index.md` (bukan `spec.md`). Proyek ini mengekspor hasil ke domain CPNS (`04-Formasi/Prediksi-SKD-2026.md`) dan merekam log ke vault.
 
 ## 1. Struktur
 
-- `src/` — Source code aplikasi
-- `tests/` — File testing / unit test
-- `.agents/` — Aturan & workflow agent proyek ini
-- `.agents/rules/` — `vault-logging.md`, `git-convention.md`, `code-style.md`
-- `.agents/workflows/` — alur kerja (mis. `new-feature.md`)
+- `src/cpns_measure/` — pengukuran pelamar/formasi 2026; `src/cpns_skd/` — prediksi SKD (EB + Monte Carlo).
+- `tests/` — pytest (~210+ tes); `schema/`, `pyproject.toml`, `Makefile`.
+- `docs/` — spesifikasi & audit; `docs/AGENT_CONTEXT.md` = ringkasan arsitektur on-demand (~14 KB, cek snapshot/tanggal).
+- `.agents/` — aturan & workflow lokal (`vault-logging.md`, `git-convention.md`, `code-style.md`, `workflows/new-feature.md`).
+- `data/` — **Tier 3, di-ignore git & search**: `cpns.duckdb`, `skd/skd_hist.duckdb`, `data/raw/spf/*.json` (3×67 MB), `data/skd/*.md` (26.8/23.7 MB), `data/estimates*` (4 folder × ~18 MB).
 
----
+## 2. Aturan Utama
 
-## 2. Aturan Utama Agent
+1. **Logging wajib ke vault** setelah task/sesi — lihat `.agents/rules/vault-logging.md` (format kanonik).
+2. **Frontmatter YAML** wajib di note vault (title/date/tags/status/project; tambah `updated` untuk living doc).
+3. **Wikilink** `[[...]]` untuk tautan dalam vault; dilarang `file:///...`. Rujukan ke kode pakai path `~/dev/...`.
+4. **Git:** Conventional Commits, branch `feat/x`/`fix/x`, atomic, jangan force push ke `main`. **Tanpa persetujuan eksplisit user, JANGAN commit/push.**
+5. **Zero PII:** kolom `nama`, `no_peserta`, `nomor_peserta`, `nama_peserta` wajib dibuang di memori dan dilarang masuk DuckDB, CSV/Parquet, log, atau ekspor vault.
+6. **Data Tier 3:** jangan baca file besar utuh; pakai `rg -n`/head/query. Jangan `rg -uuu`; `data/` sudah di-ignore.
+7. **Ekspor vault** hanya ke file yang disepakati (mis. `~/vault/01-Projects/CPNS/04-Formasi/Prediksi-SKD-2026.md`); artefak staging di `~/dokumen/` (lihat `~/dokumen/README.md`).
 
-1. **Logging wajib ke vault** setelah tiap task/sesi — lihat `.agents/rules/vault-logging.md` (format kanonik: `### [date HH:MM]` + Task/Hasil/Files changed/Blocker/Next; changelog 1 baris; decisions Konteks/Keputusan/Alasan).
-2. **Frontmatter YAML** wajib di setiap note vault (title/date/tags/status/project).
-3. **Wikilink `[[...]]`** untuk tautan antar-note; dilarang path absolut `file:///...`.
-4. **Git**: Conventional Commits, branch `feat/x`/`fix/x`, atomic commits, jangan force push ke `main` — lihat `.agents/rules/git-convention.md`.
-5. **Code style**: deskriptif, ikuti `.agents/rules/code-style.md`.
-6. **Tanpa persetujuan eksplisit pengguna, JANGAN** lakukan commit/push.
+## 3. Perintah Penting (lihat `Makefile`)
 
----
-
-## 3. Behavioral Guidelines
-
-Behavioral guidelines to reduce common LLM coding mistakes. Merge with project-specific instructions as needed.
-
-**Tradeoff:** These guidelines bias toward caution over speed. For trivial tasks, use judgment.
-
-### 3.1 Think Before Coding
-
-**Don't assume. Don't hide confusion. Surface tradeoffs.**
-
-Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them - don't pick silently.
-- If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
-
-### 3.2 Simplicity First
-
-**Minimum code that solves the problem. Nothing speculative.**
-
-- No features beyond what was asked.
-- No abstractions for single-use code.
-- No "flexibility" or "configurability" that wasn't requested.
-- No error handling for impossible scenarios.
-- If you write 200 lines and it could be 50, rewrite it.
-
-Ask yourself: "Would a senior engineer say this is overcomplicated?" If yes, simplify.
-
-### 3.3 Surgical Changes
-
-**Touch only what you must. Clean up only your own mess.**
-
-When editing existing code:
-- Don't "improve" adjacent code, comments, or formatting.
-- Don't refactor things that aren't broken.
-- Match existing style, even if you'd do it differently.
-- If you notice unrelated dead code, mention it - don't delete it.
-
-When your changes create orphans:
-- Remove imports/variables/functions that YOUR changes made unused.
-- Don't remove pre-existing dead code unless asked.
-
-The test: Every changed line should trace directly to the user's request.
-
-### 3.4 Goal-Driven Execution
-
-**Define success criteria. Loop until verified.**
-
-Transform tasks into verifiable goals:
-- "Add validation" → "Write tests for invalid inputs, then make them pass"
-- "Fix the bug" → "Write a test that reproduces it, then make it pass"
-- "Refactor X" → "Ensure tests pass before and after"
-
-For multi-step tasks, state a brief plan:
-```
-1. [Step] → verify: [check]
-2. [Step] → verify: [check]
-3. [Step] → verify: [check]
+```bash
+make venv       # siapkan .venv
+make demo       # pipeline pengukuran 2026 + invariant + pytest
+make skd        # ingest SKD + EDA + backtest + prediksi + shortlist + test
+.venv/bin/python -m pytest -q   # tes langsung
 ```
 
-Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
+## 4. Gotchas
 
----
-
-**These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
-
----
-
-## 4. Workflow Standar (new-feature)
-
-Lihat `.agents/workflows/new-feature.md` — ringkas: brainstorm/klarifikasi → implementation plan → eksekusi bertahap (guardrail anti-over-engineering) → review → log ke vault.
-
----
+- `data/estimates/` dan `data/estimates_ext2026/` dipakai default oleh `cpns_skd/constants.py`; versi lain (`estimates_2.2.0`, `_v4`) arsip/eksperimen — cek referensi sebelum menghapus.
+- `allocation/*` berversi (`2.2.0`, `3.0.0`, `4.0.0`, fallback `1.0.0`); jangan ubah artefak referensi tanpa memperbarui spesifikasi/audit.
+- Beberapa tes memakai `tmp_path`; jangan arahkan output ke `vault/` saat tes.
+- Export vault dapat menimpa `Prediksi-SKD-2026.md`; cek diff sebelum commit (butuh approval).
 
 ## 5. Rujukan
 
 | Tujuan | Lokasi |
-|:---|:---|
-| Konteks cepat tanpa baca codebase | `docs/AGENT_CONTEXT.md` |
-| Konvensi umum vault | `~/vault/AGENTS.md` |
-| Home & status vault | `~/vault/Welcome.md`, `~/vault/dashboard.md` |
-| Hub proyek ini (vault) | `~/vault/01-Projects/cpnsFormasi/index.md` |
-| Session log proyek | `~/vault/01-Projects/cpnsFormasi/session-log.md` |
-| Format logging kanonik | `.agents/rules/vault-logging.md` |
+|---|---|
+| Onboarding cepat | `docs/AGENT_CONTEXT.md` |
+| Indeks pengukuran | `docs/measurement/README.md` |
+| Aturan agent proyek | `AGENTS.md` (file ini) + `.agents/rules/*` |
+| Hub vault | `~/vault/01-Projects/cpnsFormasi/index.md` |
+| Logging kanonik | `.agents/rules/vault-logging.md` |
